@@ -118,6 +118,20 @@ for (const relativePath of requiredFiles) {
   assertExists(path.join(appRoot, relativePath), relativePath);
 }
 
+const modules = path.join(appRoot, 'node_modules');
+if (fs.readdirSync(path.join(modules, '@openai')).some(name =>
+  name === 'codex' || /^codex-(darwin|linux|win32)-/.test(name)
+)) {
+  throw new Error('Packaged Song contains the optional Codex CLI.');
+}
+const sqlite = path.join(modules, '@vscode', 'sqlite3');
+const pdfVersions = path.join(modules, 'pdf-parse', 'lib', 'pdf.js');
+if (fs.existsSync(path.join(sqlite, 'build', 'Release', 'obj.target')) ||
+    fs.existsSync(path.join(sqlite, 'deps')) ||
+    fs.readdirSync(pdfVersions).filter(name => /^v\d/.test(name)).join() !== 'v1.10.100') {
+  throw new Error('Packaged Song contains unused SQLite or PDF.js files.');
+}
+
 function targetPlatform(target) {
   const base = path.basename(target);
   if (target.endsWith('.app') || base.includes('darwin-')) return 'darwin';

@@ -680,7 +680,11 @@ function registerWorkspaceHandlers() {
     return workspaceId;
   });
   ipcMain.handle('workspace:get', (event, id) => workspaces.getWorkspace(id));
-  ipcMain.handle('workspace:update', (event, id, updates) => {
+  ipcMain.handle('workspace:update', async (event, id, updates) => {
+    if (updates?.provider === 'codex' && workspaces.getWorkspace(id)?.provider !== 'codex') {
+      const { ensureCodexRuntime } = require('./codexRuntime');
+      await ensureCodexRuntime(providers.getProvider('codex'));
+    }
     const updateResult = workspaces.updateWorkspace(id, updates);
     sendMainWindow('workspace:updated', {
       action: 'updated',

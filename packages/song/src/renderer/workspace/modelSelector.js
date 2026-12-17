@@ -166,6 +166,7 @@ async function handleShellProviderChange() {
     workspace.model = targetSlot.model || '';
 
     await restoreShellGenSettings(workspace, providerId, workspace.model);
+    if (providerId === 'codex') appendSystemMessage('Preparing Codex...');
     await saveShellWorkspaceModelSelection(workspace);
     if (workspaceId !== currentWorkspaceId) return;
     await loadShellModels(providerId, workspace.model, workspace);

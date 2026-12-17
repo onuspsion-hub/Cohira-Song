@@ -11,6 +11,7 @@
     "start": "pnpm run build:core && pnpm --filter song run start",
     "package": "pnpm run build:core && pnpm --filter song run package",
     "package:mac": "pnpm run build:core && pnpm --filter song run package:mac",
+    "package:macos-arm64": "node scripts/package-macos-arm64.mjs",
     "package:linux": "pnpm run build:core && pnpm --filter song run package:linux",
     "package:win64": "pnpm run build:core && pnpm --filter song run package:win64"
   },

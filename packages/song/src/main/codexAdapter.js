@@ -12,6 +12,7 @@ const os = require('os');
 const path = require('path');
 const { logger } = require('./logger');
 const { codes, wrap } = require('./errorCodes');
+const { ensureCodexRuntime } = require('./codexRuntime');
 
 const DEFAULT_CODEX_MODELS = [
   'gpt-5.5',
@@ -214,7 +215,7 @@ function getPackagedCodexPathOverride() {
   return candidates.find(candidate => fs.existsSync(candidate) && fs.statSync(candidate).isFile()) || null;
 }
 
-function buildCodexOptions(provider = {}) {
+async function buildCodexOptions(provider = {}) {
   const codexOptions = {};
   const packagedCodexPath = getPackagedCodexPathOverride();
 
@@ -222,6 +223,19 @@ function buildCodexOptions(provider = {}) {
     codexOptions.codexPathOverride = provider.codexPathOverride;
   } else if (packagedCodexPath) {
     codexOptions.codexPathOverride = packagedCodexPath;
+  } else {
+    const executable = await ensureCodexRuntime(provider);
+    if (executable) {
+      codexOptions.codexPathOverride = executable;
+      const helperDir = path.resolve(path.dirname(executable), '..', 'codex-path');
+      const pathKey = process.platform === 'win32'
+        ? Object.keys(process.env).find(key => key.toLowerCase() === 'path') || 'Path'
+        : 'PATH';
+      codexOptions.env = {
+        ...process.env,
+        [pathKey]: [helperDir, process.env[pathKey]].filter(Boolean).join(path.delimiter)
+      };
+    }
   }
 
   if (codexOptions.codexPathOverride) {
@@ -235,7 +249,7 @@ async function createThread(workspaceId, workspace = {}, provider = {}) {
   const Codex = await loadSdk();
   const threadOptions = buildThreadOptions(workspace);
   const signature = getThreadSignature(threadOptions);
-  const codexOptions = buildCodexOptions(provider);
+  const codexOptions = await buildCodexOptions(provider);
 
   const codex = new Codex(codexOptions);
   const thread = codex.startThread(threadOptions);
@@ -261,7 +275,7 @@ async function resumeThread(workspaceId, threadId, workspace = {}, provider = {}
   const Codex = await loadSdk();
   const threadOptions = buildThreadOptions(workspace);
   const signature = getThreadSignature(threadOptions);
-  const codexOptions = buildCodexOptions(provider);
+  const codexOptions = await buildCodexOptions(provider);
 
   const codex = new Codex(codexOptions);
   const thread = codex.resumeThread(threadId, threadOptions);
@@ -645,6 +659,7 @@ async function callCodexProvider(prompt, context, workspace, provider, options =
   }, '[CodexAdapter] callCodexProvider START');
 
   const thread = await getOrCreateThread(workspaceId, workspace, provider);
+  options.signal?.throwIfAborted();
   const response = await runPrompt(workspaceId, thread, prompt, options);
 
   const newThreadId = getThreadId(workspaceId);

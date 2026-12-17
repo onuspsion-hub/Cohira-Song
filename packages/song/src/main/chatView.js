@@ -2123,6 +2123,8 @@ async _sendMessageInternal(content, options = {}) {
         ? { ...workspace, codexNetworkAccess: true }
         : workspace;
       const codexPrompt = this._buildCodexPrompt(prompt, context, codexWorkspace, options);
+      codexStatus = 'Preparing Codex...';
+      updateCodexMessage();
       const codexResult = await callCodexProvider(codexPrompt, context, codexWorkspace, provider, codexOptions);
 
       // Persist new thread ID if created

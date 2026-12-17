@@ -1183,8 +1183,13 @@ async function selectProvider(providerId, options = {}) {
       renderWorkspaceList();
       updateModelSummary(workspace);
       try {
+        if (providerChanged && providerId === 'codex') showStatus('Preparing Codex...', 'info');
         await persistModelSlots(workspace);
+        if (providerChanged && providerId === 'codex') showStatus('Codex is ready', 'success');
       } catch (error) {
+        if (providerChanged && providerId === 'codex') {
+          await loadWorkspaces();
+        }
         currentProvider = previousProvider;
         showStatus('Failed to save provider selection: ' + formatConfigError(error), 'error');
         return;

@@ -5,6 +5,7 @@ const topLevelBinDir = process.env.SONG_PACKAGE_OUT_DIR
   ? path.resolve(process.env.SONG_PACKAGE_OUT_DIR)
   : path.resolve(__dirname, '..', '..', 'bin');
 const workspaceRoot = path.resolve(__dirname, '..', '..');
+const releaseSigningIdentity = process.env.SONG_RELEASE_SIGNING_IDENTITY;
 
 function ensureNestedDependency(parentPackageName, dependencyName) {
   const fs = require('fs');
@@ -121,6 +122,7 @@ function packageDestination(destinationNodeModules, packageName) {
 
 function copyRuntimeDependency(packageName, destinationNodeModules, seen = new Set()) {
   const fs = require('fs');
+  if (packageName === '@openai/codex' || packageName.startsWith('@openai/codex-') && packageName !== '@openai/codex-sdk') return;
   if (seen.has(packageName)) return;
   seen.add(packageName);
 
@@ -143,6 +145,15 @@ function copyRuntimeDependency(packageName, destinationNodeModules, seen = new S
     recursive: true,
     dereference: true,
     filter: (sourcePath) => {
+      const relative = path.relative(sourceRoot, sourcePath).split(path.sep).join('/');
+      if (packageName === '@vscode/sqlite3') {
+        if (/^(deps|src|node_modules)(\/|$)/.test(relative) || relative === 'binding.gyp') return false;
+        if (relative.startsWith('build/') &&
+            relative !== 'build/Release' &&
+            relative !== 'build/Release/vscode-sqlite3.node') return false;
+      }
+      if (packageName === 'pdf-parse' && /^lib\/pdf\.js\/v/.test(relative) &&
+          !/^lib\/pdf\.js\/v1\.10\.100(\/|$)/.test(relative)) return false;
       const normalized = path.normalize(sourcePath);
       return !normalized.includes(`${path.sep}.git${path.sep}`) &&
         !normalized.includes(`${path.sep}node_modules${path.sep}.cache${path.sep}`);
@@ -227,9 +238,19 @@ module.exports = {
       hardenedRuntime: true,
       gatekeeperAssess: false,
       entitlements: 'build-resources/entitlements.mac.plist',
-      'entitlements-inherit': 'build-resources/entitlements.mac.plist'
+      'entitlements-inherit': 'build-resources/entitlements.mac.plist',
+      ...(releaseSigningIdentity && {
+        identity: releaseSigningIdentity,
+        continueOnError: false,
+        preAutoEntitlements: false,
+        optionsForFile: () => ({
+          entitlements: path.join(__dirname, 'build-resources', 'entitlements.mac.plist')
+        })
+      })
     },
     ignore: [
+      /\/node_modules\/@openai\/codex(?:\/(?:.*)|-(?:darwin|linux|win32)-[^/]+(?:\/.*)?)?$/,
+      ...(releaseSigningIdentity ? [/^\/(?:storage|src\/main\/logs)(?:\/|$)/, /\/\.env(?:\.[^/]+)?$/] : []),
       /\/\.cache$/,
       /\/.*\.md$/,
       /\/(test|__tests__|tests|powered-test|example|examples)\//,
