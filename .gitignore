@@ -1,0 +1,52 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build outputs
+dist/
+out/
+build/
+*.tsbuildinfo
+index-*.css
+index-*.js
+
+# Electron
+release/
+dev-release/
+
+# Build artifacts
+bin/
+
+# npm (project uses pnpm)
+package-lock.json
+
+# Logs
+*.log
+logs/
+
+# Environment
+.env
+.env.local
+
+# IDE
+.vscode/settings.json
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Test coverage
+coverage/
+
+# Temporary files
+*.tmp
+*.temp
+
+# Python runtime/test artifacts
+__pycache__/
+*.pyc
+.pytest_cache/
+packages/song/bundled-tools/python/
+
+packages/song/storage/

@@ -1,0 +1,1495 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Configuration</title>
+  <link rel="stylesheet" href="src/renderer/styles/config-shared.css">
+  <base href="./">
+  <style>
+    /* Tab panel visibility */
+    .tab-panel {
+      display: none;
+    }
+
+    .tab-panel.active {
+      display: block;
+    }
+
+    /* Models tab specific */
+    .workspace-selector {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 16px;
+      align-items: center;
+    }
+
+    .workspace-list {
+      max-height: 200px;
+    }
+
+    .single-column {
+      height: 100%;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .single-column .main-content {
+      flex: 1;
+    }
+
+    .workspace-picker-row {
+      margin-top: 16px;
+    }
+
+    .workspace-picker-row .form-select {
+      flex: 1;
+    }
+
+    .provider-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .provider-group-list {
+      display: block;
+      margin-bottom: 0;
+    }
+
+    .provider-group-grid {
+      margin-bottom: 0;
+    }
+
+    .provider-card {
+      padding: 16px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--bg);
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .provider-card:hover {
+      border-color: var(--accent);
+    }
+
+    .provider-card.selected,
+    .provider-card.active {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      box-shadow: inset 0 0 0 1px rgba(0, 191, 166, 0.18);
+    }
+
+    .model-slot-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    .model-slot-card {
+      min-height: 92px;
+      padding: 14px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--bg);
+      cursor: pointer;
+      transition: border-color 0.2s ease, background 0.2s ease, color 0.2s ease;
+    }
+
+    .model-slot-card:hover {
+      border-color: var(--accent);
+    }
+
+    .model-slot-card.active {
+      border-color: var(--navy);
+      background: var(--navy);
+      color: #ffffff;
+    }
+
+    .model-slot-card.blank {
+      border-style: dashed;
+    }
+
+    .model-slot-card.add {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 600;
+      color: var(--accent-dark);
+      background: var(--accent-soft);
+    }
+
+    .model-slot-card.active .model-slot-meta,
+    .model-slot-card.active .model-slot-hint {
+      color: var(--accent-text);
+      opacity: 0.85;
+    }
+
+    .model-slot-name {
+      font-weight: 600;
+      margin-bottom: 6px;
+      overflow-wrap: anywhere;
+    }
+
+    .model-slot-meta,
+    .model-slot-hint {
+      font-size: 12px;
+      color: var(--text-muted);
+      overflow-wrap: anywhere;
+    }
+
+    .model-slot-hint {
+      margin-top: 8px;
+    }
+
+    .provider-card h4 {
+      margin-bottom: 4px;
+    }
+
+    .provider-card p {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin: 0;
+    }
+
+    .model-config-hero {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 16px;
+      align-items: start;
+    }
+
+    .model-config-hero .description {
+      max-width: 740px;
+    }
+
+    .model-summary-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: 16px;
+    }
+
+    .model-kicker {
+      margin-bottom: 2px;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--accent-dark);
+    }
+
+    .model-summary-item {
+      min-width: 0;
+      padding: 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--bg-subtle);
+    }
+
+    .model-summary-label {
+      color: var(--text-muted);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .model-summary-value {
+      margin-top: 4px;
+      color: var(--text);
+      font-weight: 700;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .model-test-status {
+      margin-top: 12px;
+      min-height: 42px;
+    }
+
+    .model-test-status:empty {
+      display: none;
+    }
+
+    .model-flow-step {
+      display: grid;
+      grid-template-columns: 32px minmax(0, 1fr);
+      gap: 12px;
+      align-items: start;
+      margin-bottom: 16px;
+    }
+
+    .model-step-number {
+      width: 32px;
+      height: 32px;
+      border-radius: 999px;
+      border: 1px solid var(--accent);
+      color: var(--accent);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      background: var(--accent-soft);
+    }
+
+    .model-flow-step h3 {
+      margin: 0 0 4px;
+    }
+
+    .provider-group {
+      margin-bottom: 18px;
+    }
+
+    .provider-group-title {
+      margin: 0 0 10px;
+      color: var(--text-muted);
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .provider-card h4 {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .provider-card h4::after {
+      content: "";
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: var(--border);
+      flex: 0 0 auto;
+    }
+
+    .provider-card.active h4::after {
+      background: var(--accent);
+      box-shadow: 0 0 0 4px var(--accent-soft);
+    }
+
+    .model-picker-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 10px;
+      align-items: end;
+    }
+
+    .model-choice-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      margin-bottom: 12px;
+    }
+
+    .model-choice-header h4 {
+      margin: 0 0 4px;
+      color: var(--text);
+      font-size: 15px;
+    }
+
+    .model-choice-header p {
+      margin: 0;
+      color: var(--text-muted);
+      font-size: 12px;
+      line-height: 1.4;
+    }
+
+    .model-discovery-panel {
+      margin-top: 14px;
+      padding: 14px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--bg-subtle);
+    }
+
+    .model-download-panel {
+      margin-top: 16px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+    }
+
+    .model-download-results {
+      display: grid;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .model-download-result {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--bg);
+    }
+
+    .model-download-info {
+      min-width: 0;
+    }
+
+    .model-download-name {
+      color: var(--text);
+      font-weight: 750;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .model-download-meta,
+    .model-download-empty {
+      color: var(--text-muted);
+      font-size: 12px;
+      line-height: 1.4;
+    }
+
+    details.config-section > summary {
+      cursor: pointer;
+      font-weight: 800;
+      list-style-position: inside;
+    }
+
+    details.config-section > summary + * {
+      margin-top: 16px;
+    }
+
+    @media (max-width: 980px) {
+      .model-config-hero,
+      .model-summary-grid,
+      .model-picker-row {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    
+    .tool-detail-panel {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 20px;
+      min-height: 280px;
+    }
+
+    .tool-detail-panel .config-section {
+      border: none;
+      padding: 0;
+      margin: 0;
+    }
+
+    .tool-detail-empty {
+      text-align: center;
+      color: var(--text-muted);
+      padding: 56px 24px;
+      max-width: 520px;
+      margin: 0 auto;
+    }
+
+    .tool-detail-empty p:first-child {
+      color: var(--text);
+      font-size: 18px;
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+
+    .status-badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 12px;
+      font-size: 11px;
+      font-weight: 500;
+      text-transform: uppercase;
+    }
+
+    .status-running { background: var(--accent-soft); color: var(--accent-dark); }
+    .status-idle { background: rgba(255, 203, 102, 0.24); color: #7a5400; }
+    .status-stopped { background: var(--surface2); color: var(--text-muted); }
+    .status-error { background: rgba(194, 65, 75, 0.1); color: var(--danger); }
+    .status-disabled { background: var(--surface2); color: var(--text-faint); }
+
+    .model-runtime-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px 16px;
+    }
+
+    .model-runtime-grid .full-span {
+      grid-column: 1 / -1;
+    }
+
+    .model-section-title {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+      margin: 22px 0 12px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border);
+    }
+
+    .model-section-title:first-of-type {
+      margin-top: 0;
+      padding-top: 0;
+      border-top: none;
+    }
+
+    .model-section-title h4 {
+      margin: 0;
+      font-size: 13px;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      letter-spacing: 0.04em;
+    }
+
+    .model-section-title span {
+      color: var(--text-muted);
+      font-size: 12px;
+    }
+
+    /* Embedders tab */
+    .provider-option {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 16px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--bg);
+      margin-bottom: 12px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .provider-option:hover {
+      border-color: var(--accent);
+    }
+
+    .provider-option.selected {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    .provider-option input[type="radio"] {
+      margin: 0;
+    }
+
+    .provider-option-info {
+      flex: 1;
+    }
+
+    .provider-option-info h4 {
+      margin-bottom: 2px;
+    }
+
+    .provider-option-info p {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin: 0;
+    }
+
+    /* Theme tab */
+    .preset-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+
+    .preset-btn {
+      padding: 14px 16px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--bg);
+      color: var(--text);
+      cursor: pointer;
+      text-align: left;
+      transition: all 0.2s ease;
+    }
+
+    .preset-btn:hover {
+      border-color: var(--accent);
+    }
+
+    .preset-btn.active {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      box-shadow: inset 0 0 0 1px rgba(0, 191, 166, 0.24);
+    }
+
+    .preset-name {
+      display: block;
+      font-weight: 750;
+      margin-bottom: 4px;
+    }
+
+    .preset-description {
+      display: block;
+      color: var(--text-muted);
+      font-size: 12px;
+      line-height: 1.4;
+    }
+
+    .color-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+      gap: 12px;
+    }
+
+    /* Internal Tools tab */
+    .tool-category-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+
+    .tool-category-actions {
+      display: flex;
+      gap: 8px;
+    }
+
+    .important-badge {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-size: 10px;
+      background: var(--accent-soft);
+      color: var(--accent-dark);
+      margin-left: 8px;
+    }
+
+    /* Loading state */
+    .loading {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 40px;
+      color: var(--text-muted);
+    }
+
+    .loading::after {
+      content: '';
+      width: 20px;
+      height: 20px;
+      border: 2px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      margin-left: 10px;
+      animation: spin 1s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    @media (max-width: 760px) {
+      .model-runtime-grid,
+      .field-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .model-runtime-grid .full-span,
+      .field-grid .full-span {
+        grid-column: auto;
+      }
+    }
+  </style>
+</head>
+<body class="config-window">
+  <!-- Header -->
+  <div class="config-header">
+    <div class="config-brand">
+      <img class="config-brand-icon" src="assets/cohira-icon.svg" alt="" aria-hidden="true">
+      <div>
+        <h1>Configuration</h1>
+        <p class="subtitle">Manage models, tools, and preferences</p>
+      </div>
+    </div>
+  </div>
+
+	  <!-- Tabs -->
+	  <div class="config-tabs">
+	    <div class="config-tab-group">
+	      <div class="config-tab-group-label">Setup</div>
+	      <button class="config-tab active" data-tab="models">Models</button>
+	      <button class="config-tab" data-tab="embedders">Embedders</button>
+	      <button class="config-tab" data-tab="theme">Theme</button>
+	    </div>
+	    <div class="config-tab-group">
+	      <div class="config-tab-group-label">Knowledge</div>
+	      <button class="config-tab" data-tab="library">Library</button>
+	      <button class="config-tab" data-tab="sessions">Sessions</button>
+	    </div>
+	    <div class="config-tab-group">
+	      <div class="config-tab-group-label">Tools</div>
+	      <button class="config-tab" data-tab="external-tools">External Tools</button>
+	      <button class="config-tab" data-tab="internal-tools">Internal Tools</button>
+	      <button class="config-tab" data-tab="mcp">MCP Servers</button>
+	      <button class="config-tab" data-tab="jsonrpc">JSON-RPC</button>
+	    </div>
+	  </div>
+
+  <!-- Content -->
+  <div class="config-content">
+
+    <!-- Models Tab -->
+    <div class="tab-panel active" id="tab-models">
+      <div class="single-column">
+        <!-- Main: Configuration -->
+        <div class="main-content">
+          <div class="config-section">
+            <div class="model-config-hero">
+              <div>
+                <div class="model-kicker">Default Model</div>
+                <h3>Choose how Song answers in this workspace</h3>
+                <p class="description">Pick where the model runs, then choose the model. Most users only need these two choices; generation settings are available below for advanced tuning.</p>
+              </div>
+              <div class="form-actions">
+                <button class="btn" id="btn-test-connection">Test</button>
+                <button class="btn btn-primary" id="btn-save-model-config">Save</button>
+              </div>
+            </div>
+            <div class="workspace-picker-row">
+              <label class="form-label" for="workspace-select">Workspace</label>
+              <div class="input-with-button">
+                <select class="form-select" id="workspace-select">
+                  <option value="">Select a workspace...</option>
+                </select>
+                <button class="btn btn-small" id="btn-create-workspace" title="Create workspace">+</button>
+                <button class="btn btn-small" id="btn-delete-workspace" title="Delete selected workspace">−</button>
+              </div>
+            </div>
+            <div class="model-summary-grid">
+              <div class="model-summary-item">
+                <div class="model-summary-label">Workspace</div>
+                <div class="model-summary-value" id="model-summary-workspace">Select a workspace</div>
+              </div>
+              <div class="model-summary-item">
+                <div class="model-summary-label">Provider</div>
+                <div class="model-summary-value" id="model-summary-provider">Not selected</div>
+              </div>
+              <div class="model-summary-item">
+                <div class="model-summary-label">Model</div>
+                <div class="model-summary-value" id="model-summary-model">Not selected</div>
+              </div>
+            </div>
+            <div id="model-test-status" class="model-test-status"></div>
+          </div>
+
+          <div class="config-section">
+            <div class="model-flow-step">
+              <span class="model-step-number">1</span>
+              <div>
+                <h3>Choose a provider</h3>
+                <p class="description">Local providers run on this computer or a local network endpoint. Cloud providers use your own API key and stay configured locally in Song.</p>
+              </div>
+            </div>
+            <div class="provider-grid" id="provider-grid">
+              <select class="form-select" id="provider-select">
+                <option value="">Select a provider...</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="config-section">
+            <div class="model-flow-step">
+              <span class="model-step-number">2</span>
+              <div>
+                <h3>Choose a model</h3>
+                <p class="description">This is the model Song will use by default when this workspace is active.</p>
+              </div>
+            </div>
+            <div class="model-picker-row">
+              <div class="form-group">
+                <div class="model-choice-header">
+                  <div>
+                    <h4 id="model-list-title">Provider models</h4>
+                    <p id="model-list-hint">Models reported by the selected provider.</p>
+                  </div>
+                </div>
+                <label class="form-label" id="model-select-label" for="model-select">Provider models</label>
+                <select class="form-select" id="model-select">
+                  <option value="">Select a model...</option>
+                </select>
+              </div>
+              <button class="btn" id="btn-refresh-models" title="Refresh models">Refresh</button>
+            </div>
+
+            <div class="model-discovery-panel" id="cohira-local-settings" style="display: none;">
+              <label class="form-label" for="local-model-discovery-root">Local Model Directory</label>
+              <div class="input-with-button">
+                <input type="text" class="form-input" id="local-model-discovery-root" placeholder="~/.cache">
+                <button class="btn" id="btn-browse-local-model-root" title="Choose local model directory">Browse...</button>
+              </div>
+              <div class="form-hint">Cohira Local scans this folder for GGUF, MLX, safetensors, and Transformers model directories.</div>
+
+              <div class="model-download-panel">
+                <div class="model-choice-header">
+                  <div>
+                    <h4>Download a model</h4>
+                    <p>Search Hugging Face public text-generation models and download one into the local model directory.</p>
+                  </div>
+                </div>
+                <div class="input-with-button">
+                  <input type="text" class="form-input" id="huggingface-model-search" placeholder="Search Hugging Face, e.g. Qwen3 MLX">
+                  <button class="btn" id="btn-search-huggingface-models" title="Search Hugging Face models">Search</button>
+                </div>
+                <div class="model-download-results" id="huggingface-model-results">
+                  <div class="model-download-empty">Search for a model to download from Hugging Face.</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <details class="config-section">
+            <summary>Workspace Model Slots</summary>
+            <div class="model-slot-grid" id="model-slot-grid">
+              <!-- Populated by JS -->
+            </div>
+            <div class="form-hint">Click a card to make it the selected model slot for this workspace.</div>
+          </details>
+
+          <details class="config-section" open>
+            <summary>Advanced generation settings</summary>
+            <div class="model-runtime-grid">
+              <div class="form-group" id="openai-api-thinking-group" style="display: none;">
+                <label class="form-label" for="openai-api-thinking">Thinking / Reasoning Effort</label>
+                <select class="form-select" id="openai-api-thinking" disabled>
+                  <option value="">Default</option>
+                  <option value="template_on">On (template)</option>
+                  <option value="template_off">Off (template)</option>
+                  <option value="effort_none">Effort: none</option>
+                  <option value="effort_minimal">Effort: minimal</option>
+                  <option value="effort_low">Effort: low</option>
+                  <option value="effort_medium">Effort: medium</option>
+                  <option value="effort_high">Effort: high</option>
+                  <option value="effort_xhigh">Effort: xhigh</option>
+                </select>
+                <div class="form-hint">Saved per model. Support depends on the server and model.</div>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="temperature">Temperature: <span id="temp-value">0.7</span></label>
+                <input type="range" class="form-range" id="temperature" min="0" max="2" step="0.1" value="0.7">
+                <div class="form-hint">Lower = more focused, higher = more creative</div>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="top-p">Top P: <span id="top-p-value">0.9</span></label>
+                <input type="range" class="form-range" id="top-p" min="0" max="1" step="0.05" value="0.9">
+                <div class="form-hint">Nucleus sampling threshold</div>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="max-tokens">Response Tokens</label>
+                <input type="number" class="form-input" id="max-tokens" value="4096" min="1">
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="context-window">Context Window</label>
+                <input type="number" class="form-input" id="context-window" value="4096" min="1">
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="top-k">Top K</label>
+                <input type="number" class="form-input" id="top-k" value="40" min="1" max="100">
+                <div class="form-hint">Only Ollama, Anthropic, and OpenRouter</div>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="frequency-penalty">Frequency Penalty: <span id="frequency-penalty-value">0</span></label>
+                <input type="range" class="form-range" id="frequency-penalty" min="-2" max="2" step="0.1" value="0">
+                <div class="form-hint">Higher means less repetition</div>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="presence-penalty">Presence Penalty: <span id="presence-penalty-value">0</span></label>
+                <input type="range" class="form-range" id="presence-penalty" min="-2" max="2" step="0.1" value="0">
+                <div class="form-hint">Higher means more topic diversity</div>
+              </div>
+            </div>
+          </details>
+
+          <details class="config-section" open>
+            <summary>Workspace behavior</summary>
+            <div class="form-group">
+              <label class="form-label" for="chat-mode">Chat Mode</label>
+              <select class="form-select" id="chat-mode">
+                <option value="chat">Chat - Simple conversational mode</option>
+                <option value="agent">Agent - Can use tools and execute commands</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="system-prompt">System Prompt</label>
+              <textarea class="form-textarea" id="system-prompt" rows="4" placeholder="Enter custom system prompt..."></textarea>
+              <label class="form-checkbox mt-2">
+                <input type="checkbox" id="override-system-prompt">
+                <span class="form-checkbox-label">Override default system prompt</span>
+              </label>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="working-dir">Working Directory</label>
+              <div class="input-with-button">
+                <input type="text" class="form-input" id="working-dir" placeholder="/path/to/workspace">
+                <button class="btn" id="btn-browse-dir">Browse...</button>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="history-fraction">Working Context Window: <span id="history-fraction-value">50</span>%</label>
+              <input type="range" class="form-range" id="history-fraction" min="1" max="100" step="1" value="50">
+              <div class="form-hint">Percentage of the context window (num_ctx) kept as active conversation before older turns are summarized. Reserve the rest for the system prompt, tool output, and responses.</div>
+            </div>
+
+            <div class="field-grid">
+              <label class="form-checkbox">
+                <input type="checkbox" id="enable-debug">
+                <span class="form-checkbox-label">Enable debug logging</span>
+              </label>
+              <label class="form-checkbox">
+                <input type="checkbox" id="show-reasoning">
+                <span class="form-checkbox-label">Show reasoning process</span>
+              </label>
+              <label class="form-checkbox">
+                <input type="checkbox" id="enable-streaming" checked>
+                <span class="form-checkbox-label">Enable response streaming</span>
+              </label>
+              <label class="form-checkbox">
+                <input type="checkbox" id="vision-enabled">
+                <span class="form-checkbox-label">Selected model supports images</span>
+              </label>
+              <label class="form-checkbox">
+                <input type="checkbox" id="allow-remote-images">
+                <span class="form-checkbox-label">Allow sending images to remote providers</span>
+              </label>
+              <label class="form-checkbox">
+                <input type="checkbox" id="context-display">
+                <span class="form-checkbox-label">Context Display Window — show the full context sent to the model (system prompt, tools, RAG, history) in a separate window</span>
+              </label>
+            </div>
+          </details>
+
+          <!-- Provider Settings Section -->
+          <div class="config-section" id="provider-settings-section" style="display: none;">
+            <h3>Provider Settings</h3>
+
+            <div class="form-group">
+              <label class="form-label" for="provider-endpoint">Endpoint URL</label>
+              <input type="text" class="form-input" id="provider-endpoint" placeholder="http://localhost:11434">
+            </div>
+
+            <div class="form-group" id="api-key-group" style="display: none;">
+              <label class="form-label" for="api-key">API Key</label>
+              <input type="password" class="form-input" id="api-key" placeholder="Enter API key...">
+            </div>
+
+	            <div class="form-actions">
+	              <button class="btn btn-primary" id="btn-save-provider">Save Provider Settings</button>
+	            </div>
+	          </div>
+        </div>
+      </div>
+    </div>
+
+    
+    <div class="tab-panel" id="tab-external-tools">
+      <div class="two-column">
+        <!-- Sidebar: Tool List -->
+        <div class="sidebar">
+          <div class="section-header">
+            <h3>Installed Tools</h3>
+            <button class="btn btn-small" id="btn-refresh-tools" title="Refresh tool list">↻</button>
+          </div>
+	          <div class="list-container" id="external-tool-list">
+	            <div class="loading">Loading tools...</div>
+	          </div>
+	          <div class="sidebar-actions">
+	            <button class="btn btn-primary" id="btn-add-tool">Add Tool</button>
+	            <button class="btn" id="btn-install-defaults">Install Defaults</button>
+	            <button class="btn btn-danger" id="btn-clear-all-tools">Clear All</button>
+	          </div>
+	          <p class="sidebar-note">Install bridge tools from a local directory with a manifest and managed dependencies.</p>
+        </div>
+
+        <!-- Main: Tool Details -->
+        <div class="main-content">
+          <div class="tool-detail-panel" id="tool-detail-panel">
+            <div class="tool-detail-empty">
+              <p>Select a tool from the list to view or edit details</p>
+              <p class="text-muted text-small mt-2">
+                Tools are no longer auto-discovered.<br>
+                Use "Add Tool" to install tools with dependency management.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Embedders Tab -->
+    <div class="tab-panel" id="tab-embedders">
+      <div class="config-section">
+        <h3>Embedding Provider</h3>
+        <p class="description">Choose how to generate embeddings for RAG (Retrieval-Augmented Generation)</p>
+
+        <div class="provider-option" data-provider="none">
+          <input type="radio" name="embedder-provider" value="none" id="embedder-none">
+          <div class="provider-option-info">
+            <h4>None (Hash-based)</h4>
+            <p>Use simple hash-based fallback. No external service required.</p>
+          </div>
+        </div>
+
+        <div class="provider-option" data-provider="ollama">
+          <input type="radio" name="embedder-provider" value="ollama" id="embedder-ollama">
+          <div class="provider-option-info">
+            <h4>Ollama</h4>
+            <p>Use local Ollama instance for embeddings</p>
+          </div>
+        </div>
+
+        <div class="provider-option" data-provider="lmstudio">
+          <input type="radio" name="embedder-provider" value="lmstudio" id="embedder-lmstudio">
+          <div class="provider-option-info">
+            <h4>LM Studio</h4>
+            <p>Use LM Studio's embedding endpoint</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Ollama Settings -->
+      <div class="config-section" id="ollama-settings" style="display: none;">
+        <h3>Ollama Settings</h3>
+
+        <div class="form-group">
+          <label class="form-label" for="ollama-endpoint">Endpoint</label>
+          <div class="input-with-button">
+            <input type="text" class="form-input" id="ollama-endpoint" value="http://localhost:11434">
+            <button class="btn" id="btn-fetch-ollama-models">Fetch Models</button>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="ollama-model">Model</label>
+          <select class="form-select" id="ollama-model">
+            <option value="">Select a model...</option>
+          </select>
+        </div>
+
+        <button class="btn" id="btn-test-ollama">Test Connection</button>
+      </div>
+
+      <!-- LM Studio Settings -->
+      <div class="config-section" id="lmstudio-settings" style="display: none;">
+        <h3>LM Studio Settings</h3>
+
+        <div class="form-group">
+          <label class="form-label" for="lmstudio-endpoint">Endpoint</label>
+          <div class="input-with-button">
+            <input type="text" class="form-input" id="lmstudio-endpoint" value="http://localhost:1234">
+            <button class="btn" id="btn-fetch-lm-models">Fetch Models</button>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="lmstudio-model">Model</label>
+          <select class="form-select" id="lmstudio-model">
+            <option value="">Select a model...</option>
+          </select>
+        </div>
+
+        <button class="btn" id="btn-test-lmstudio">Test Connection</button>
+      </div>
+
+      <!-- Test Embedding -->
+      <div class="config-section">
+        <h3>Test Embedding</h3>
+
+        <div class="form-group">
+          <label class="form-label" for="test-embed-text">Text to embed</label>
+          <textarea class="form-textarea" id="test-embed-text" rows="2" placeholder="Enter text to generate embedding..."></textarea>
+        </div>
+
+        <button class="btn" id="btn-test-embed">Generate Embedding</button>
+
+        <div class="mt-3" id="embed-result" style="display: none;">
+          <div class="form-group">
+            <label class="form-label">Result Preview</label>
+            <pre class="form-textarea" id="embed-preview" style="min-height: 60px; font-size: 11px; overflow: auto;"></pre>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Dimensions: <span id="embed-dimensions">-</span></label>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Tokens: <span id="embed-tokens">-</span></label>
+          </div>
+        </div>
+      </div>
+
+      <!-- Vector Store -->
+      <div class="config-section">
+        <h3>Vector Store</h3>
+
+        <div class="form-group">
+          <label class="form-label">Status</label>
+          <div id="vector-store-status">Loading...</div>
+        </div>
+
+        <div class="form-actions danger-zone">
+          <button class="btn" id="btn-reindex">Re-index All Documents</button>
+          <button class="btn btn-danger" id="btn-clear-db">Clear Database</button>
+        </div>
+      </div>
+
+      <div class="form-actions sticky-action-row">
+        <button class="btn btn-primary" id="btn-save-embedder">Save Embedder Settings</button>
+      </div>
+    </div>
+
+    <!-- Theme Tab -->
+    <div class="tab-panel" id="tab-theme">
+      <div class="config-section">
+        <h3>Appearance</h3>
+        <p class="description">Choose how Song follows the Cohira interface palette.</p>
+        <div class="preset-grid">
+          <button class="preset-btn" data-mode="system" aria-pressed="false">
+            <span class="preset-name">System</span>
+            <span class="preset-description">Match the operating system appearance.</span>
+          </button>
+          <button class="preset-btn" data-mode="light" aria-pressed="false">
+            <span class="preset-name">Light</span>
+            <span class="preset-description">White surfaces with Cohira teal accents.</span>
+          </button>
+          <button class="preset-btn" data-mode="dark" aria-pressed="false">
+            <span class="preset-name">Dark</span>
+            <span class="preset-description">Deep navy workspace with high-contrast text.</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="config-section">
+        <h3>Advanced Colors</h3>
+        <p class="description">Fine tune individual theme tokens. Editing colors pins the theme to the current light or dark palette.</p>
+        <div class="color-grid" id="color-grid">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+
+      <div class="config-section">
+        <h3>Preview</h3>
+        <div class="preview-area">
+          <div class="preview-header">Header Preview</div>
+          <div class="preview-bubble user">User message preview</div>
+          <div class="preview-bubble bot">Bot message preview</div>
+        </div>
+      </div>
+
+      <div class="form-actions sticky-action-row">
+        <button class="btn btn-primary" id="btn-save-theme">Save Theme</button>
+        <button class="btn" id="btn-reset-theme">Reset to Default</button>
+      </div>
+    </div>
+
+    <!-- Internal Tools Tab -->
+    <div class="tab-panel" id="tab-internal-tools">
+      <div class="config-section">
+        <h3>Internal Tools</h3>
+        <p class="description">
+          Enable or disable individual internal tools to reduce context window usage
+          on lower-end models. Disabled tools will not be shown to the AI.
+          <strong>Important tools are marked with a badge.</strong>
+        </p>
+
+        <div class="form-actions mb-4">
+          <button class="btn" id="btn-enable-all-tools">Enable All</button>
+          <button class="btn" id="btn-disable-all-tools">Disable All</button>
+          <button class="btn btn-primary" id="btn-save-internal-tools">Save Changes</button>
+        </div>
+
+        <div id="internal-tools-container">
+          <div class="loading">Loading tools...</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Library Tab -->
+    <div class="tab-panel" id="tab-library">
+      <div class="two-column">
+        <!-- Sidebar: Document List -->
+        <div class="sidebar">
+          <div class="section-header">
+            <h3>Documents</h3>
+            <button class="btn btn-small" id="btn-refresh-library" title="Refresh document list">↻</button>
+          </div>
+	          <div class="list-container" id="library-doc-list">
+	            <div class="loading">Loading documents...</div>
+	          </div>
+	          <div class="sidebar-actions">
+	            <button class="btn btn-primary" id="btn-add-document">Add Document</button>
+	          </div>
+	          <div class="sidebar-note" id="library-stats">
+	            <!-- Populated by JS -->
+	          </div>
+        </div>
+
+        <!-- Main: Document Details & RAG Controls -->
+        <div class="main-content">
+          <div class="config-section">
+            <h3>RAG Mode</h3>
+            <p class="description">Control how documents are used in conversations.</p>
+
+            <div class="form-group">
+              <label class="form-label" for="rag-mode">Document Mode</label>
+              <select class="form-select" id="rag-mode">
+                <option value="off">Off — Documents are not used</option>
+                <option value="full">Full Context — All enabled documents fed as context</option>
+                <option value="rag">RAG — Retrieve relevant chunks via vector + keyword search</option>
+                <option value="summary">Summary — Per-chunk summaries for agentic lookup</option>
+              </select>
+            </div>
+
+            <div class="form-group" id="rag-settings-group">
+              <label class="form-label" for="rag-topn">Max Results (topN)</label>
+              <input type="number" class="form-input" id="rag-topn" value="4" min="1" max="20">
+
+              <label class="form-label mt-2" for="rag-threshold">Similarity Threshold</label>
+              <input type="range" class="form-range" id="rag-threshold" min="0" max="1" step="0.05" value="0.25">
+              <span class="range-value" id="rag-threshold-value">0.25</span>
+            </div>
+
+            <div class="form-actions">
+              <button class="btn btn-primary" id="btn-save-rag-settings">Save RAG Settings</button>
+            </div>
+          </div>
+
+          <!-- Search Preview -->
+          <div class="config-section">
+            <h3>Search Preview</h3>
+            <p class="description">Test how documents respond to queries.</p>
+
+            <div class="input-with-button">
+              <input type="text" class="form-input" id="library-search-query" placeholder="Enter a test query...">
+              <button class="btn" id="btn-library-search">Search</button>
+            </div>
+
+            <div class="mt-3" id="library-search-results" style="display: none;">
+              <div class="form-group">
+                <label class="form-label">Results</label>
+                <div id="library-search-list"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MCP Servers Tab -->
+    <div class="tab-panel" id="tab-mcp">
+      <div class="two-column">
+        <!-- Sidebar: Server List -->
+        <div class="sidebar">
+          <div class="section-header">
+            <h3>MCP Servers</h3>
+            <button class="btn btn-small" id="btn-refresh-mcp" title="Refresh server list">↻</button>
+          </div>
+	          <div class="list-container" id="mcp-server-list">
+	            <div class="loading">Loading MCP servers...</div>
+	          </div>
+	          <div class="sidebar-actions">
+	            <button class="btn btn-primary" id="btn-add-mcp-server">Add Server</button>
+	          </div>
+	          <p class="sidebar-note">Connect stdio or SSE MCP servers to expose managed tools.</p>
+        </div>
+
+        <!-- Main: Server Details -->
+        <div class="main-content">
+          <div class="config-section" id="mcp-detail-empty">
+            <div class="tool-detail-empty">
+              <p>Select a server from the list to view or edit details</p>
+              <p class="text-muted text-small mt-2">
+                MCP (Model Context Protocol) servers expose tools that the AI can use.<br>
+                Add stdio-based servers (e.g., filesystem, fetch) or SSE-based remote servers.
+              </p>
+            </div>
+          </div>
+
+          <div class="config-section" id="mcp-detail-form" style="display: none;">
+            <h3>Server Configuration</h3>
+
+            <div class="form-group">
+              <label class="form-label" for="mcp-server-name">Name</label>
+              <input type="text" class="form-input" id="mcp-server-name" placeholder="My MCP Server">
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="mcp-server-id">ID</label>
+              <input type="text" class="form-input" id="mcp-server-id" placeholder="unique-server-id">
+              <div class="form-hint">Unique identifier used in tool names (e.g., mcp_<id>_<tool>)</div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label">Transport</label>
+              <div class="btn-group" style="gap: 8px;">
+                <button class="btn" id="mcp-transport-stdio" data-transport="stdio">stdio</button>
+                <button class="btn" id="mcp-transport-sse" data-transport="sse">SSE</button>
+              </div>
+            </div>
+
+            <!-- stdio fields -->
+            <div id="mcp-stdio-fields" style="display: none;">
+              <div class="form-group">
+                <label class="form-label" for="mcp-command">Command</label>
+                <input type="text" class="form-input" id="mcp-command" placeholder="npx, uvx, or full path">
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="mcp-args">Arguments</label>
+                <input type="text" class="form-input" id="mcp-args" placeholder="-y @modelcontextprotocol/server-filesystem /path/to/dir">
+                <div class="form-hint">Space-separated arguments</div>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="mcp-env">Environment Variables (optional)</label>
+                <textarea class="form-textarea" id="mcp-env" rows="2" placeholder="KEY=value&#10;ANOTHER_KEY=value"></textarea>
+                <div class="form-hint">One KEY=value per line</div>
+              </div>
+            </div>
+
+            <!-- SSE fields -->
+            <div id="mcp-sse-fields" style="display: none;">
+              <div class="form-group">
+                <label class="form-label" for="mcp-url">URL</label>
+                <input type="text" class="form-input" id="mcp-url" placeholder="http://localhost:3000/sse">
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="mcp-token">Bearer Token (optional)</label>
+                <input type="password" class="form-input" id="mcp-token" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...">
+                <div class="form-hint">Optional authentication token for SSE endpoints</div>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-checkbox">
+                <input type="checkbox" id="mcp-auto-connect" checked>
+                <span class="form-checkbox-label">Auto-connect on startup</span>
+              </label>
+            </div>
+
+            <div class="form-group">
+              <label class="form-checkbox">
+                <input type="checkbox" id="mcp-enabled" checked>
+                <span class="form-checkbox-label">Enabled</span>
+              </label>
+            </div>
+
+	            <div class="form-actions">
+	              <button class="btn btn-primary" id="btn-save-mcp-server">Save Server</button>
+	              <button class="btn" id="btn-test-mcp-server">Test Connection</button>
+	              <button class="btn" id="btn-connect-mcp-server">Connect</button>
+	              <button class="btn" id="btn-disconnect-mcp-server" style="display: none;">Disconnect</button>
+	              <button class="btn btn-danger" id="btn-delete-mcp-server">Delete Server</button>
+	            </div>
+
+            <div class="config-section mt-3" id="mcp-tools-section" style="display: none;">
+              <h4>Discovered Tools</h4>
+              <div id="mcp-tools-list">
+                <div class="loading">Loading tools...</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- JSON-RPC Endpoints Tab -->
+    <div class="tab-panel" id="tab-jsonrpc">
+      <div class="two-column">
+        <!-- Sidebar: Endpoint List -->
+        <div class="sidebar">
+          <div class="section-header">
+            <h3>JSON-RPC Endpoints</h3>
+            <button class="btn btn-small" id="btn-refresh-jsonrpc" title="Refresh endpoint list">↻</button>
+          </div>
+	          <div class="list-container" id="jsonrpc-endpoint-list">
+	            <div class="loading">Loading JSON-RPC endpoints...</div>
+	          </div>
+	          <div class="sidebar-actions">
+	            <button class="btn btn-primary" id="btn-add-jsonrpc-endpoint">Add Endpoint</button>
+	          </div>
+	          <p class="sidebar-note">Expose JSON-RPC methods as tools with optional discovery and authentication.</p>
+        </div>
+
+        <!-- Main: Endpoint Details -->
+        <div class="main-content">
+          <div class="config-section" id="jsonrpc-detail-empty">
+            <div class="tool-detail-empty">
+              <p>Select an endpoint from the list to view or edit details</p>
+              <p class="text-muted text-small mt-2">
+                JSON-RPC 2.0 endpoints expose methods that the AI can call as tools.<br>
+                Add HTTP endpoints with optional Bearer token authentication.
+              </p>
+            </div>
+          </div>
+
+          <div class="config-section" id="jsonrpc-detail-form" style="display: none;">
+            <h3>Endpoint Configuration</h3>
+
+            <div class="form-group">
+              <label class="form-label" for="jsonrpc-endpoint-name">Name</label>
+              <input type="text" class="form-input" id="jsonrpc-endpoint-name" placeholder="My JSON-RPC Endpoint">
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="jsonrpc-endpoint-id">ID</label>
+              <input type="text" class="form-input" id="jsonrpc-endpoint-id" placeholder="unique-endpoint-id">
+              <div class="form-hint">Unique identifier used in tool names (e.g., jsonrpc_&lt;id&gt;_&lt;method&gt;)</div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="jsonrpc-endpoint-url">URL</label>
+              <input type="text" class="form-input" id="jsonrpc-endpoint-url" placeholder="http://127.0.0.1:7623">
+              <div class="form-hint">HTTP endpoint for JSON-RPC 2.0 POST requests</div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="jsonrpc-endpoint-token">Bearer Token (optional)</label>
+              <input type="password" class="form-input" id="jsonrpc-endpoint-token" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...">
+              <div class="form-hint">Sent as Authorization: Bearer &lt;token&gt;</div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="jsonrpc-endpoint-headers">Custom Headers (optional)</label>
+              <textarea class="form-textarea" id="jsonrpc-endpoint-headers" rows="2" placeholder="X-Custom-Header=value&#10;Another-Header=value"></textarea>
+              <div class="form-hint">One KEY=value per line</div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="jsonrpc-endpoint-methods">Methods (optional)</label>
+              <textarea class="form-textarea" id="jsonrpc-endpoint-methods" rows="4" placeholder='[&#10;  {"name": "getStatus", "description": "Get current status", "schema": {"type":"object","properties":{}}}&#10;]'></textarea>
+              <div class="form-hint">JSON array of method definitions. Used when rpc.discover is unavailable.</div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-checkbox">
+                <input type="checkbox" id="jsonrpc-auto-connect" checked>
+                <span class="form-checkbox-label">Auto-connect on startup</span>
+              </label>
+            </div>
+
+            <div class="form-group">
+              <label class="form-checkbox">
+                <input type="checkbox" id="jsonrpc-enabled" checked>
+                <span class="form-checkbox-label">Enabled</span>
+              </label>
+            </div>
+
+	            <div class="form-actions">
+	              <button class="btn btn-primary" id="btn-save-jsonrpc-endpoint">Save Endpoint</button>
+	              <button class="btn" id="btn-test-jsonrpc-endpoint">Test Connection</button>
+	              <button class="btn" id="btn-connect-jsonrpc-endpoint">Connect</button>
+	              <button class="btn" id="btn-disconnect-jsonrpc-endpoint" style="display: none;">Disconnect</button>
+	              <button class="btn btn-danger" id="btn-delete-jsonrpc-endpoint">Delete Endpoint</button>
+	            </div>
+
+            <div class="config-section mt-3" id="jsonrpc-tools-section" style="display: none;">
+              <h4>Discovered Methods</h4>
+              <div id="jsonrpc-tools-list">
+                <div class="loading">Loading methods...</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sessions Tab -->
+    <div class="tab-panel" id="tab-sessions">
+      <div class="two-column">
+        <!-- Sidebar: Session List -->
+        <div class="sidebar">
+          <div class="section-header">
+            <h3>Sessions</h3>
+            <button class="btn btn-small" id="btn-refresh-sessions" title="Refresh session list">↻</button>
+          </div>
+	          <div class="list-container" id="sessions-list">
+	            <div class="loading">Loading sessions...</div>
+	          </div>
+	          <div class="sidebar-actions">
+	            <button class="btn btn-primary" id="btn-import-session">Import Session</button>
+	          </div>
+	          <div class="sidebar-note" id="sessions-stats">
+	            <!-- Populated by JS -->
+	          </div>
+        </div>
+
+        <!-- Main: Session Details -->
+        <div class="main-content">
+          <div class="config-section">
+            <h3>Session Details</h3>
+            <p class="description" id="session-detail-placeholder">Select a session to view details.</p>
+
+            <div id="session-detail-panel" style="display: none;">
+	              <div class="field-grid">
+	                <div class="form-group full-span">
+	                <label class="form-label">Name</label>
+	                <input type="text" class="form-input" id="session-detail-name" readonly>
+	                </div>
+	              <div class="form-group">
+	                <label class="form-label">Messages</label>
+	                <div class="readonly-value" id="session-detail-messages">—</div>
+	              </div>
+	              <div class="form-group">
+	                <label class="form-label">Provider / Model</label>
+	                <div class="readonly-value" id="session-detail-provider">—</div>
+	              </div>
+	              <div class="form-group full-span">
+	                <label class="form-label">Created</label>
+	                <div class="readonly-value" id="session-detail-created">—</div>
+	              </div>
+	              </div>
+
+	              <div class="form-actions">
+	                <button class="btn btn-primary" id="btn-export-session">Export Session</button>
+	                <button class="btn btn-danger" id="btn-delete-session">Delete Session</button>
+	              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Footer -->
+  <div class="config-footer">
+    <span id="status-message" class="status-message"></span>
+    <button class="btn" id="btn-close">Close</button>
+  </div>
+
+  <!-- Scripts -->
+  <script src="src/renderer/core/theme.js"></script>
+  <script src="src/renderer/utils/config-utils.js"></script>
+  <script src="src/renderer/config/state.js"></script>
+  <script src="src/renderer/config/modelsTab.js"></script>
+  <script src="src/renderer/config/toolsTab.js"></script>
+  <script src="src/renderer/config/embeddersTab.js"></script>
+  <script src="src/renderer/config/themeTab.js"></script>
+  <script src="src/renderer/config/internalToolsTab.js"></script>
+  <script src="src/renderer/config/libraryTab.js"></script>
+  <script src="src/renderer/config/sessionsTab.js"></script>
+  <script src="src/renderer/config/mcpTab.js"></script>
+  <script src="src/renderer/config/jsonRpcTab.js"></script>
+  <script src="src/renderer/config/init.js"></script>
+</body>
+</html>

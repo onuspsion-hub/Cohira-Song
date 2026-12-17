@@ -1,0 +1,32 @@
+# Node
+node_modules/
+
+# Electron build outputs
+out/
+
+# Python venvs
+toolbox/venv/
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Logs
+logs/*.log
+
+# macOS
+.DS_Store
+
+# IDE
+.vscode/
+.idea/
+
+# Environment
+.env
+
+# Bundled tools (shipped with the app)
+# The directory itself is tracked, but individual tools are added at build time
+bundled-tools/*
+!bundled-tools/.gitkeep
+!bundled-tools/blender_song_tool/
+!bundled-tools/freecad_song_tool/

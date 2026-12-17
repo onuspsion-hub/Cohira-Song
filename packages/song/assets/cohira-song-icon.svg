@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-labelledby="title desc">
+  <title id="title">Cohira Song waveform note icon concept</title>
+  <desc id="desc">A bright gradient app icon with a bold musical note and waveform.</desc>
+  <defs>
+    <linearGradient id="waveform-note-bg" x1="132" y1="108" x2="892" y2="922" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#b7ff6a"/>
+      <stop offset=".5" stop-color="#00bfa6"/>
+      <stop offset="1" stop-color="#54d9ff"/>
+    </linearGradient>
+    <radialGradient id="waveform-note-glint" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(330 245) rotate(45) scale(540)">
+      <stop offset="0" stop-color="#ffffff" stop-opacity=".9"/>
+      <stop offset=".22" stop-color="#ffffff" stop-opacity=".22"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="waveform-note-shadow" x="190" y="170" width="690" height="700" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse">
+      <feDropShadow dx="0" dy="26" stdDeviation="24" flood-color="#03231f" flood-opacity=".3"/>
+    </filter>
+  </defs>
+  <rect width="1024" height="1024" rx="224" fill="url(#waveform-note-bg)"/>
+  <rect width="1024" height="1024" rx="224" fill="url(#waveform-note-glint)"/>
+  <path d="M176 772c126-42 230-44 337-7 108 38 211 36 335-38" fill="none" stroke="#ffffff" stroke-linecap="round" stroke-width="34" opacity=".2"/>
+  <g filter="url(#waveform-note-shadow)">
+    <path d="M642 254v350" fill="none" stroke="#03231f" stroke-linecap="round" stroke-width="88"/>
+    <path d="M642 254c89 18 155 58 198 122" fill="none" stroke="#03231f" stroke-linecap="round" stroke-width="78"/>
+    <ellipse cx="562" cy="708" rx="120" ry="84" transform="rotate(-18 562 708)" fill="#03231f"/>
+    <path d="M234 515h78l36-82 56 169 53-122 43 67h154" fill="none" stroke="#dffff8" stroke-linecap="round" stroke-linejoin="round" stroke-width="44"/>
+    <circle cx="642" cy="254" r="30" fill="#dffff8"/>
+  </g>
+</svg>

@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Context Display</title>
+  <style>
+    :root {
+      --bg: #1e1e1e;
+      --bg-panel: #252526;
+      --bg-header: #2d2d30;
+      --text: #d4d4d4;
+      --text-muted: #9d9d9d;
+      --accent: #4ec9b0;
+      --border: #3c3c3c;
+      --role-system: #569cd6;
+      --role-user: #ce9178;
+      --role-assistant: #4ec9b0;
+      --role-tool: #c586c0;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      font-size: 13px;
+    }
+    body { display: flex; flex-direction: column; }
+
+    header {
+      background: var(--bg-header);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    header h1 {
+      font-size: 14px;
+      margin: 0;
+      font-weight: 600;
+      color: var(--text);
+    }
+    header .meta {
+      color: var(--text-muted);
+      font-size: 12px;
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    header .meta span b { color: var(--accent); font-weight: 600; }
+
+    .toolbar {
+      display: flex;
+      gap: 8px;
+      margin-left: auto;
+    }
+    .toolbar button {
+      background: var(--bg-panel);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 4px 10px;
+      cursor: pointer;
+      font-size: 12px;
+    }
+    .toolbar button:hover { background: #333; }
+
+    main {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px;
+    }
+
+    .empty {
+      color: var(--text-muted);
+      text-align: center;
+      margin-top: 60px;
+      font-size: 14px;
+    }
+
+    .request {
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      margin-bottom: 16px;
+      background: var(--bg-panel);
+      overflow: hidden;
+    }
+    .request-head {
+      background: var(--bg-header);
+      padding: 8px 12px;
+      font-size: 12px;
+      color: var(--text-muted);
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      cursor: pointer;
+      user-select: none;
+    }
+    .request-head b { color: var(--accent); }
+
+    .section {
+      padding: 10px 12px;
+      border-top: 1px solid var(--border);
+    }
+    .section-title {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+    }
+
+    .msg {
+      border-left: 3px solid var(--border);
+      padding: 8px 10px;
+      margin-bottom: 8px;
+      background: var(--bg);
+      border-radius: 0 4px 4px 0;
+    }
+    .msg .role {
+      font-weight: 600;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 4px;
+    }
+    .msg.role-system .role { color: var(--role-system); }
+    .msg.role-user .role { color: var(--role-user); }
+    .msg.role-assistant .role { color: var(--role-assistant); }
+    .msg.role-tool .role { color: var(--role-tool); }
+    .msg .content {
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-family: "SF Mono", Menlo, Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.5;
+      max-height: 400px;
+      overflow-y: auto;
+    }
+
+    .tool {
+      border-left: 3px solid var(--role-tool);
+      padding: 8px 10px;
+      margin-bottom: 8px;
+      background: var(--bg);
+      border-radius: 0 4px 4px 0;
+    }
+    .tool .name { font-weight: 600; color: var(--role-tool); margin-bottom: 4px; }
+    .tool .desc { color: var(--text-muted); font-size: 12px; white-space: pre-wrap; }
+    .tool .params { font-family: monospace; font-size: 11px; color: var(--text); white-space: pre-wrap; }
+
+    .kv { display: grid; grid-template-columns: 160px 1fr; gap: 4px 12px; font-size: 12px; }
+    .kv .k { color: var(--text-muted); }
+    .kv .v { font-family: monospace; word-break: break-word; }
+
+    pre.raw {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 10px;
+      font-family: "SF Mono", Menlo, Consolas, monospace;
+      font-size: 11px;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      word-break: break-word;
+      max-height: 600px;
+      overflow-y: auto;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Context Display</h1>
+    <div class="meta" id="meta">
+      <span>Waiting for requests…</span>
+    </div>
+    <div class="toolbar">
+      <button id="btn-raw" title="Toggle raw JSON view">Raw JSON</button>
+      <button id="btn-clear" title="Clear all requests">Clear</button>
+    </div>
+  </header>
+  <main id="main">
+    <div class="empty">No requests captured yet.<br/>Enable "Context Display Window" in the model configuration and send a message.</div>
+  </main>
+
+  <script>
+    (function () {
+      const main = document.getElementById('main');
+      const meta = document.getElementById('meta');
+      const btnRaw = document.getElementById('btn-raw');
+      const btnClear = document.getElementById('btn-clear');
+
+      let rawMode = false;
+      let requestCount = 0;
+
+      function esc(s) {
+        return String(s == null ? '' : s)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;');
+      }
+
+      function renderMessages(messages) {
+        if (!Array.isArray(messages) || messages.length === 0) return '';
+        let html = '<div class="section"><div class="section-title">Messages (' + messages.length + ')</div>';
+        messages.forEach((m) => {
+          const role = m.role || 'unknown';
+          let content = m.content;
+          if (content == null) {
+            // tool_calls or other structured content
+            content = JSON.stringify(m, null, 2);
+          } else if (typeof content === 'object') {
+            content = JSON.stringify(content, null, 2);
+          }
+          html += '<div class="msg role-' + esc(role) + '">';
+          html += '<div class="role">' + esc(role) + '</div>';
+          html += '<div class="content">' + esc(content) + '</div>';
+          html += '</div>';
+        });
+        html += '</div>';
+        return html;
+      }
+
+      function renderTools(tools) {
+        if (!Array.isArray(tools) || tools.length === 0) return '';
+        let html = '<div class="section"><div class="section-title">Tools (' + tools.length + ')</div>';
+        tools.forEach((t) => {
+          const fn = t.function || {};
+          html += '<div class="tool">';
+          html += '<div class="name">' + esc(fn.name || '(unnamed)') + '</div>';
+          if (fn.description) html += '<div class="desc">' + esc(fn.description) + '</div>';
+          if (fn.parameters) html += '<div class="params">' + esc(JSON.stringify(fn.parameters, null, 2)) + '</div>';
+          html += '</div>';
+        });
+        html += '</div>';
+        return html;
+      }
+
+      function renderParams(body) {
+        const keys = ['model', 'temperature', 'max_tokens', 'top_p', 'top_k', 'frequency_penalty', 'presence_penalty', 'stream', 'num_ctx', 'num_predict'];
+        let html = '<div class="section"><div class="section-title">Sampling Parameters</div><div class="kv">';
+        keys.forEach((k) => {
+          if (body[k] !== undefined) {
+            html += '<div class="k">' + esc(k) + '</div><div class="v">' + esc(JSON.stringify(body[k])) + '</div>';
+          }
+        });
+        html += '</div></div>';
+        return html;
+      }
+
+      function renderRequest(payload) {
+        requestCount++;
+        const body = payload.body || {};
+        const bodyStr = payload.bodyStr || JSON.stringify(body, null, 2);
+
+        let html = '<div class="request">';
+        html += '<div class="request-head">';
+        html += '<span>Request <b>#' + requestCount + '</b></span>';
+        html += '<span>Provider: <b>' + esc(payload.providerId || '?') + '</b></span>';
+        html += '<span>Model: <b>' + esc(payload.model || '?') + '</b></span>';
+        html += '<span>Turn: <b>' + esc(payload.turn != null ? payload.turn : '?') + '</b></span>';
+        html += '<span>Workspace: <b>' + esc(payload.workspaceId || '?') + '</b></span>';
+        html += '</div>';
+
+        if (rawMode) {
+          html += '<div class="section"><pre class="raw">' + esc(bodyStr) + '</pre></div>';
+        } else {
+          html += renderMessages(body.messages);
+          html += renderTools(body.tools);
+          html += renderParams(body);
+        }
+
+        html += '</div>';
+        return html;
+      }
+
+      function updateMeta(payload) {
+        meta.innerHTML =
+          '<span>Requests: <b>' + requestCount + '</b></span>' +
+          '<span>Provider: <b>' + esc(payload.providerId || '?') + '</b></span>' +
+          '<span>Model: <b>' + esc(payload.model || '?') + '</b></span>';
+      }
+
+      function clearAll() {
+        main.innerHTML = '<div class="empty">Cleared.</div>';
+        requestCount = 0;
+        meta.innerHTML = '<span>Waiting for requests…</span>';
+      }
+
+      btnRaw.addEventListener('click', () => {
+        rawMode = !rawMode;
+        btnRaw.textContent = rawMode ? 'Structured' : 'Raw JSON';
+      });
+
+      btnClear.addEventListener('click', clearAll);
+
+      // Listen for context payloads from the main process.
+      if (window.songApi && window.songApi.onContextDisplay) {
+        window.songApi.onContextDisplay((payload) => {
+          if (!payload) return;
+          // Remove the empty-state placeholder on first request.
+          const empty = main.querySelector('.empty');
+          if (empty) empty.remove();
+          main.insertAdjacentHTML('afterbegin', renderRequest(payload));
+          updateMeta(payload);
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

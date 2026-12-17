@@ -1,0 +1,67 @@
+{
+  "name": "song",
+  "version": "0.2.0",
+  "description": "Universal Shell for AI-assisted tools",
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "node ../../node_modules/@electron-forge/cli/dist/electron-forge.js start",
+    "dev": "node ../../node_modules/@electron-forge/cli/dist/electron-forge.js start --inspect-electron",
+    "test": "node src/main/test_fixes.js && node src/main/test_vision.js",
+    "package": "node ../../node_modules/@electron-forge/cli/dist/electron-forge.js package && node scripts/smoke-packaged-song.mjs",
+    "package:mac": "node ../../node_modules/@electron-forge/cli/dist/electron-forge.js package --platform=darwin --arch=arm64 && node scripts/smoke-packaged-song.mjs ../../bin/Song-darwin-arm64/Song.app",
+    "package:linux": "node ../../node_modules/@electron-forge/cli/dist/electron-forge.js package --platform=linux --arch=x64 && node scripts/smoke-packaged-song.mjs ../../bin/Song-linux-x64",
+    "package:win64": "node ../../node_modules/@electron-forge/cli/dist/electron-forge.js package --platform=win32 --arch=x64 && node scripts/smoke-packaged-song.mjs ../../bin/Song-win32-x64",
+    "package:all": "npm run package:mac && npm run package:linux && npm run package:win64",
+    "smoke:package": "node scripts/smoke-packaged-song.mjs",
+    "make": "node ../../node_modules/@electron-forge/cli/dist/electron-forge.js make",
+    "make:win": "node ../../node_modules/@electron-forge/cli/dist/electron-forge.js make --platform=win32",
+    "make:win64": "node ../../node_modules/@electron-forge/cli/dist/electron-forge.js make --platform=win32 --arch=x64",
+    "make:mac": "node ../../node_modules/@electron-forge/cli/dist/electron-forge.js make --platform=darwin",
+    "make:linux": "node ../../node_modules/@electron-forge/cli/dist/electron-forge.js make --platform=linux",
+    "publish": "node ../../node_modules/@electron-forge/cli/dist/electron-forge.js publish",
+    "stage:llama": "node scripts/stage-llama-server.js",
+    "stage:python": "node scripts/stage-python.js"
+  },
+  "keywords": [
+    "electron",
+    "ai",
+    "shell",
+    "rag",
+    "llm"
+  ],
+  "author": "Song Project <song@cohira.ai>",
+  "license": "MIT",
+  "homepage": "https://cohira.ai",
+  "dependencies": {
+    "@song-swarm/llm-core": "workspace:*",
+    "@song-swarm/tool-core": "workspace:*",
+    "@modelcontextprotocol/sdk": "^1.30.0",
+    "@openai/codex-sdk": "^0.139.0",
+    "@vscode/sqlite3": "^5.1.12-vscode",
+    "csv-parser": "^3.0.0",
+    "diff": "^9.0.0",
+    "electron-squirrel-startup": "^1.0.1",
+    "express": "^4.18.2",
+    "mammoth": "^1.8.0",
+    "marked": "^12.0.0",
+    "pdf-parse": "^1.0.1",
+    "pino": "^8.21.0",
+    "tar": "^7.5.4",
+    "tiktoken": "^1.0.22",
+    "uuid": "^14.0.0",
+    "ws": "^8.21.0"
+  },
+  "devDependencies": {
+    "@electron-forge/cli": "^7.6.1",
+    "@electron-forge/maker-deb": "^7.11.2",
+    "@electron-forge/maker-dmg": "^7.11.2",
+    "@electron-forge/maker-rpm": "^7.11.2",
+    "@electron-forge/maker-squirrel": "^7.11.2",
+    "@electron-forge/maker-zip": "^7.11.2",
+    "@electron-forge/plugin-auto-unpack-natives": "^7.11.2",
+    "electron": "^30.0.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

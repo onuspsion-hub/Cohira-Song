@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Theme Settings — Song</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --bg:               #f8f8f8;
+      --surface:          #ffffff;
+      --border:           #dddddd;
+      --text:             #111111;
+      --text-muted:       #888888;
+      --text-faint:       #999999;
+      --user-bubble-bg:   #eeeeee;
+      --user-bubble-text: #333333;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .header {
+      padding: 16px 20px 14px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+      flex-shrink: 0;
+    }
+
+    .header h2 { font-size: 16px; font-weight: 700; color: var(--text); }
+    .header p  { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+
+    .body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px 20px;
+    }
+
+    /* ── Presets ── */
+    .presets {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 20px;
+    }
+
+    .preset-btn {
+      flex: 1;
+      padding: 10px;
+      border-radius: 8px;
+      border: 2px solid var(--border);
+      background: var(--surface);
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--user-bubble-text);
+      transition: border-color 0.15s, background 0.15s;
+      text-align: center;
+    }
+
+    .preset-btn:hover { border-color: var(--text-muted); }
+    .preset-btn.active { border-color: var(--text); background: var(--text); color: var(--surface); }
+
+    /* ── Sections ── */
+    .section-label {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--text-faint);
+      margin-bottom: 10px;
+      margin-top: 18px;
+    }
+
+    .section-label:first-of-type { margin-top: 0; }
+
+    /* ── Color rows ── */
+    .color-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .color-row {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .color-row label {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+
+    .color-input-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 10px;
+    }
+
+    .color-input-wrap input[type="color"] {
+      width: 24px;
+      height: 24px;
+      padding: 0;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      background: none;
+      flex-shrink: 0;
+    }
+
+    .color-input-wrap input[type="text"] {
+      flex: 1;
+      border: none;
+      outline: none;
+      font-size: 12px;
+      font-family: 'Menlo', 'Monaco', 'Consolas', monospace;
+      color: var(--text);
+      background: transparent;
+      min-width: 0;
+    }
+
+    /* ── Preview ── */
+    .preview-label {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--text-faint);
+      margin-bottom: 10px;
+      margin-top: 18px;
+    }
+
+    .preview-box {
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      overflow: hidden;
+      font-size: 12px;
+    }
+
+    .preview-header {
+      padding: 8px 12px;
+      font-weight: 600;
+      font-size: 12px;
+    }
+
+    .preview-messages {
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .preview-user-msg {
+      align-self: flex-end;
+      padding: 7px 11px;
+      border-radius: 14px;
+      border-bottom-right-radius: 3px;
+      font-size: 12px;
+      max-width: 70%;
+    }
+
+    .preview-bot-msg {
+      align-self: flex-start;
+      padding: 7px 11px;
+      border-radius: 14px;
+      border-bottom-left-radius: 3px;
+      border: 1px solid;
+      font-size: 12px;
+      max-width: 70%;
+    }
+
+    /* ── Footer ── */
+    .footer {
+      padding: 14px 20px;
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+      display: flex;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .footer button {
+      flex: 1;
+      border: none;
+      border-radius: 6px;
+      padding: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.15s;
+    }
+
+    #apply-btn  { background: var(--text); color: var(--surface); }
+    #apply-btn:hover { opacity: 0.8; }
+    #reset-btn  { background: var(--user-bubble-bg); color: var(--user-bubble-text); }
+    #reset-btn:hover { background: var(--border); }
+
+    #status-msg {
+      font-size: 11px;
+      color: #22c55e;
+      text-align: center;
+      height: 16px;
+      margin-bottom: 4px;
+    }
+
+    ::-webkit-scrollbar { width: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+  </style>
+</head>
+<body>
+
+  <div class="header">
+    <h2>🎨 Theme Settings</h2>
+    <p>Customize colors — changes apply live</p>
+  </div>
+
+  <div class="body">
+
+    <!-- Presets -->
+    <div class="section-label">Presets</div>
+    <div class="presets">
+      <button class="preset-btn" data-preset="light">☀️  Light</button>
+      <button class="preset-btn" data-preset="dark">🌙  Dark</button>
+      <button class="preset-btn" data-preset="sepia">📜  Sepia</button>
+      <button class="preset-btn" data-preset="contrast">⬛  High Contrast</button>
+    </div>
+
+    <!-- General Colors -->
+    <div class="section-label">General</div>
+    <div class="color-grid">
+      <div class="color-row">
+        <label>Page Background</label>
+        <div class="color-input-wrap">
+          <input type="color" data-var="--bg">
+          <input type="text"  data-var="--bg" maxlength="7">
+        </div>
+      </div>
+      <div class="color-row">
+        <label>Panel Background</label>
+        <div class="color-input-wrap">
+          <input type="color" data-var="--surface">
+          <input type="text"  data-var="--surface" maxlength="7">
+        </div>
+      </div>
+      <div class="color-row">
+        <label>Border / Dividers</label>
+        <div class="color-input-wrap">
+          <input type="color" data-var="--border">
+          <input type="text"  data-var="--border" maxlength="7">
+        </div>
+      </div>
+      <div class="color-row">
+        <label>Primary Text</label>
+        <div class="color-input-wrap">
+          <input type="color" data-var="--text">
+          <input type="text"  data-var="--text" maxlength="7">
+        </div>
+      </div>
+      <div class="color-row">
+        <label>Muted Text</label>
+        <div class="color-input-wrap">
+          <input type="color" data-var="--text-muted">
+          <input type="text"  data-var="--text-muted" maxlength="7">
+        </div>
+      </div>
+      <div class="color-row">
+        <label>Accent / Send Button</label>
+        <div class="color-input-wrap">
+          <input type="color" data-var="--accent">
+          <input type="text"  data-var="--accent" maxlength="7">
+        </div>
+      </div>
+      <div class="color-row">
+        <label>Accent Text</label>
+        <div class="color-input-wrap">
+          <input type="color" data-var="--accent-text">
+          <input type="text"  data-var="--accent-text" maxlength="7">
+        </div>
+      </div>
+    </div>
+
+    <!-- Chat Bubbles -->
+    <div class="section-label">Chat Bubbles</div>
+    <div class="color-grid">
+      <div class="color-row">
+        <label>Your Bubble</label>
+        <div class="color-input-wrap">
+          <input type="color" data-var="--user-bubble-bg">
+          <input type="text"  data-var="--user-bubble-bg" maxlength="7">
+        </div>
+      </div>
+      <div class="color-row">
+        <label>Your Text</label>
+        <div class="color-input-wrap">
+          <input type="color" data-var="--user-bubble-text">
+          <input type="text"  data-var="--user-bubble-text" maxlength="7">
+        </div>
+      </div>
+      <div class="color-row">
+        <label>Bot Bubble</label>
+        <div class="color-input-wrap">
+          <input type="color" data-var="--bot-bubble-bg">
+          <input type="text"  data-var="--bot-bubble-bg" maxlength="7">
+        </div>
+      </div>
+      <div class="color-row">
+        <label>Bot Text</label>
+        <div class="color-input-wrap">
+          <input type="color" data-var="--bot-bubble-text">
+          <input type="text"  data-var="--bot-bubble-text" maxlength="7">
+        </div>
+      </div>
+    </div>
+
+    <!-- Live Preview -->
+    <div class="preview-label">Preview</div>
+    <div class="preview-box" id="previewBox">
+      <div class="preview-header" id="pvHeader">Song</div>
+      <div class="preview-messages">
+        <div class="preview-user-msg" id="pvUser">Hello! How are you?</div>
+        <div class="preview-bot-msg"  id="pvBot">I'm doing great, thanks for asking!</div>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="footer">
+    <button id="reset-btn">Reset to Default</button>
+    <button id="apply-btn">Apply &amp; Save</button>
+  </div>
+
+  <script src="src/renderer/themeConfigRenderer.js"></script>
+</body>
+</html>

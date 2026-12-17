@@ -1,0 +1,76 @@
+{
+  "name": "@song-swarm/llm-core",
+  "version": "0.1.0",
+  "description": "Core LLM primitives — providers, streaming, RAG, embeddings, documents",
+  "type": "module",
+  "main": "./dist/cjs/index.js",
+  "module": "./dist/esm/index.js",
+  "types": "./dist/types/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/esm/index.js",
+      "require": "./dist/cjs/index.js",
+      "types": "./dist/types/index.d.ts"
+    },
+    "./providers": {
+      "import": "./dist/esm/providers/index.js",
+      "require": "./dist/cjs/providers/index.js",
+      "types": "./dist/types/providers/index.d.ts"
+    },
+    "./streaming": {
+      "import": "./dist/esm/streaming/index.js",
+      "require": "./dist/cjs/streaming/index.js",
+      "types": "./dist/types/streaming/index.d.ts"
+    },
+    "./rag": {
+      "import": "./dist/esm/rag/index.js",
+      "require": "./dist/cjs/rag/index.js",
+      "types": "./dist/types/rag/index.d.ts"
+    },
+    "./embedders": {
+      "import": "./dist/esm/embedders/index.js",
+      "require": "./dist/cjs/embedders/index.js",
+      "types": "./dist/types/embedders/index.d.ts"
+    },
+    "./store": {
+      "import": "./dist/esm/store/index.js",
+      "require": "./dist/cjs/store/index.js",
+      "types": "./dist/types/store/index.d.ts"
+    },
+    "./documents": {
+      "import": "./dist/esm/documents/index.js",
+      "require": "./dist/cjs/documents/index.js",
+      "types": "./dist/types/documents/index.d.ts"
+    },
+    "./chat": {
+      "import": "./dist/esm/chat/index.js",
+      "require": "./dist/cjs/chat/index.js",
+      "types": "./dist/types/chat/index.d.ts"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "pnpm run clean && pnpm run build:esm && pnpm run build:cjs && pnpm run build:types",
+    "build:esm": "tsc -p tsconfig.esm.json",
+    "build:cjs": "tsc -p tsconfig.cjs.json && node scripts/write-cjs-package.mjs",
+    "build:types": "tsc -p tsconfig.types.json",
+    "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\"",
+    "dev": "tsc -p tsconfig.esm.json --watch",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "lint": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@vscode/sqlite3": "^5.1.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.5.0",
+    "vitest": "^2.0.0",
+    "@types/node": "^20.14.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

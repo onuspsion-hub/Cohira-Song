@@ -1,0 +1,20 @@
+appId: cohira.ai.song
+productName: Song
+artifactName: "${productName}-${version}-win-${arch}.${ext}"
+
+win:
+  icon: build-resources/icon.ico
+  target:
+    - msi
+
+msi:
+  oneClick: true
+  perMachine: true
+  menuCategory: Cohira
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Song
+
+directories:
+  output: ../../bin/release/win-x64
+  buildResources: build-resources

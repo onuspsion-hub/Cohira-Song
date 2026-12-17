@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tool Configuration — Song</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    :root {
+      --bg:               #ffffff;
+      --surface:          #f5f5f5;
+      --surface2:         #eaeaea;
+      --border:           #d4d4d4;
+      --text:             #111111;
+      --text-muted:       #666666;
+      --text-faint:       #aaaaaa;
+      --accent:           #111111;
+      --user-bubble-bg:   #111111;
+      --user-bubble-text: #ffffff;
+      --bot-bubble-bg:    #eeeeee;
+      --bot-bubble-text:  #111111;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* ====== HEADER ====== */
+    .config-header {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+      background-color: var(--surface);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-shrink: 0;
+    }
+
+    .config-header h2 {
+      font-size: 18px;
+      font-weight: 600;
+      color: var(--accent);
+    }
+
+    .config-header .subtitle {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .header-actions {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    /* ====== LAYOUT: two-pane ====== */
+    .tool-layout {
+      flex: 1;
+      display: flex;
+      overflow: hidden;
+    }
+
+    /* ====== LEFT PANE: tool list ====== */
+    .tool-list-pane {
+      width: 260px;
+      flex-shrink: 0;
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      background-color: var(--surface);
+    }
+
+    .pane-header {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-shrink: 0;
+    }
+
+    .pane-header span {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--text-muted);
+    }
+
+    .btn-icon {
+      background: none;
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 4px;
+      padding: 3px 8px;
+      font-size: 14px;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+
+    .btn-icon:hover {
+      background-color: var(--surface2);
+    }
+
+    #tool-list {
+      flex: 1;
+      overflow-y: auto;
+      list-style: none;
+    }
+
+    #tool-list li {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      transition: background 0.1s;
+    }
+
+    #tool-list li:hover {
+      background-color: var(--surface2);
+    }
+
+    #tool-list li.selected {
+      background-color: var(--surface2);
+    }
+
+    #tool-list li .tool-name {
+      font-size: 13px;
+      font-weight: 500;
+      flex: 1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    #tool-list li .tool-port {
+      font-size: 10px;
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .status-dot.running   { background-color: #4caf50; }
+    .status-dot.idle      { background-color: #ff9800; }
+    .status-dot.stopped   { background-color: var(--text-muted); }
+    .status-dot.error     { background-color: var(--accent); }
+    .status-dot.disabled  { background-color: var(--text-muted); }
+    .status-dot.unknown   { background-color: var(--text-muted); }
+
+    .no-tools {
+      padding: 20px 14px;
+      font-size: 12px;
+      color: var(--text-muted);
+      text-align: center;
+    }
+
+    /* ====== RIGHT PANE: detail / add form ====== */
+    .tool-detail-pane {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .detail-body {
+      flex: 1;
+      overflow-y: auto;
+    }
+
+    /* ====== SECTIONS ====== */
+    .config-section {
+      padding: 14px 20px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .config-section:last-child {
+      border-bottom: none;
+    }
+
+    .section-title {
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin-bottom: 12px;
+    }
+
+    .field {
+      margin-bottom: 12px;
+    }
+
+    .field:last-child {
+      margin-bottom: 0;
+    }
+
+    label {
+      display: block;
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+
+    input[type="text"],
+    input[type="number"],
+    textarea,
+    select {
+      width: 100%;
+      background-color: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      color: var(--text);
+      padding: 7px 10px;
+      font-size: 13px;
+      outline: none;
+      transition: border-color 0.15s;
+      font-family: inherit;
+    }
+
+    textarea {
+      font-family: 'Menlo', 'Consolas', 'Monaco', monospace;
+      font-size: 12px;
+      resize: vertical;
+    }
+
+    input:focus,
+    textarea:focus,
+    select:focus {
+      border-color: var(--accent);
+    }
+
+    select option {
+      background-color: var(--surface2);
+    }
+
+    /* ====== DETAIL HEADER ====== */
+    .detail-header {
+      padding: 14px 20px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-shrink: 0;
+      background-color: var(--surface);
+    }
+
+    .detail-header .tool-id-display {
+      font-size: 15px;
+      font-weight: 600;
+      flex: 1;
+    }
+
+    .detail-header .placeholder-text {
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    /* ====== ACTION BUTTONS ====== */
+    .action-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      padding: 7px 14px;
+      border-radius: 4px;
+      border: none;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 500;
+      transition: opacity 0.15s, background 0.15s;
+    }
+
+    .btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background-color: var(--surface2);
+      color: var(--text);
+      border: 1px solid var(--text-muted);
+      font-weight: 600;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background-color: var(--border);
+      border-color: var(--text);
+    }
+
+    .btn-secondary {
+      background-color: var(--surface2);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      background-color: var(--border);
+    }
+
+    .btn-danger {
+      background-color: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .btn-danger:hover:not(:disabled) {
+      background-color: rgba(255, 68, 68, 0.15);
+      border-color: rgba(255, 68, 68, 0.4);
+      color: #ff6b6b;
+    }
+
+    .btn-success {
+      background-color: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .btn-success:hover:not(:disabled) {
+      background-color: rgba(68, 255, 68, 0.1);
+      border-color: rgba(68, 255, 68, 0.3);
+      color: #66ff66;
+    }
+
+    /* ====== STATUS BADGE ====== */
+    .status-badge {
+      padding: 2px 8px;
+      border-radius: 10px;
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .status-badge.running  { background-color: rgba(74, 222, 128, 0.15); color: #4caf50; border: 1px solid #4caf50; }
+    .status-badge.idle     { background-color: rgba(251, 191, 36, 0.15); color: #ff9800; border: 1px solid #ff9800; }
+    .status-badge.stopped  { background-color: var(--surface2); color: var(--text-muted);    border: 1px solid var(--border); }
+    .status-badge.error    { background-color: rgba(248, 113, 113, 0.15); color: var(--accent); border: 1px solid var(--accent); }
+    .status-badge.disabled { background-color: var(--surface2); color: var(--text-muted);    border: 1px solid var(--border); }
+    .status-badge.unknown  { background-color: var(--surface2); color: var(--text-muted);    border: 1px solid var(--border); }
+
+    /* ====== MANIFEST JSON AREA ====== */
+    #manifest-json {
+      min-height: 120px;
+      max-height: 300px;
+    }
+
+    /* ====== ADD FORM PANEL ====== */
+    #add-panel {
+      display: none;
+      flex-direction: column;
+      flex: 1;
+      overflow: hidden;
+    }
+
+    #add-panel.visible {
+      display: flex;
+    }
+
+    /* ====== DETAIL PANEL ====== */
+    #detail-panel {
+      display: none;
+      flex-direction: column;
+      flex: 1;
+      overflow: hidden;
+    }
+
+    #detail-panel.visible {
+      display: flex;
+    }
+
+    /* ====== EMPTY STATE ====== */
+    #empty-state {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      flex: 1;
+      color: var(--text-muted);
+      gap: 8px;
+    }
+
+    #empty-state .empty-icon {
+      font-size: 48px;
+    }
+
+    #empty-state p {
+      font-size: 13px;
+    }
+
+    /* ====== FOOTER ====== */
+    .config-footer {
+      padding: 12px 20px;
+      border-top: 1px solid var(--border);
+      background-color: var(--surface);
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    /* ====== STATUS BAR ====== */
+    #status-bar {
+      padding: 6px 20px;
+      font-size: 11px;
+      color: var(--text-muted);
+      background-color: var(--surface2);
+      border-top: 1px solid var(--border);
+      min-height: 26px;
+      flex-shrink: 0;
+      transition: color 0.3s;
+    }
+
+    #status-bar.ok    { color: #4caf50; }
+    #status-bar.error { color: var(--accent); }
+    #status-bar.info  { color: #2196f3; }
+
+    /* ====== SCROLLBAR ====== */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: var(--bg); }
+    ::-webkit-scrollbar-thumb { background: var(--surface2); border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--border); }
+
+    /* ====== DIVIDER ====== */
+    .field-row {
+      display: flex;
+      gap: 8px;
+      align-items: flex-end;
+    }
+
+    .field-row .field {
+      flex: 1;
+      margin-bottom: 0;
+    }
+
+    .field-row .field-fixed {
+      width: 110px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Header -->
+  <div class="config-header">
+    <div>
+      <h2>Tool Configuration</h2>
+      <div class="subtitle">Manage bridged tools and their connections</div>
+    </div>
+    <div class="header-actions">
+      <button class="btn btn-secondary" id="refresh-btn" title="Refresh tool list">⟳ Refresh</button>
+      <button class="btn btn-danger" id="remove-all-btn" title="Remove all registered tools">✕ Remove All</button>
+      <button class="btn btn-secondary" id="install-defaults-btn" title="Install default tools shipped with Song">📦 Install Defaults</button>
+    </div>
+  </div>
+
+  <!-- Two-pane layout -->
+  <div class="tool-layout">
+
+    <!-- LEFT: Tool list -->
+    <div class="tool-list-pane">
+      <div class="pane-header">
+        <span>Tools</span>
+      </div>
+      <ul id="plugin-list">
+        <!-- populated by JS -->
+      </ul>
+      <div class="no-tools" id="no-plugins-msg" style="display:none;">
+        No tools installed.<br>Use the installer to add tools.
+      </div>
+    </div>
+
+    <!-- RIGHT: detail / add form -->
+    <div class="tool-detail-pane">
+
+      <!-- Empty state -->
+      <div id="empty-state">
+        <div class="empty-icon">🔧</div>
+        <p>Select a tool to configure it</p>
+      </div>
+
+      <!-- Detail panel (shown when a tool is selected) -->
+      <div id="detail-panel">
+        <div class="detail-header">
+          <div>
+            <div class="tool-id-display" id="detail-tool-id">—</div>
+            <div style="font-size:11px; color:var(--text-muted); margin-top:2px;" id="detail-tool-host">—</div>
+          </div>
+          <div id="detail-status-badge" class="status-badge unknown">unknown</div>
+        </div>
+
+        <div class="detail-body">
+
+          <!-- Connection info -->
+          <div class="config-section">
+            <div class="section-title">Connection</div>
+            <div class="field-row">
+              <div class="field">
+                <label>Port</label>
+                <input type="number" id="detail-port" min="1" max="65535" placeholder="e.g. 7332">
+              </div>
+              <div class="field field-fixed">
+                <label>Status</label>
+                <select id="detail-status-select">
+                  <option value="idle">Idle</option>
+                  <option value="running">Running</option>
+                  <option value="stopped">Stopped</option>
+                  <option value="disabled">Disabled</option>
+                  <option value="error">Error</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <!-- Launch configuration -->
+          <div class="config-section">
+            <div class="section-title">Launch (optional)</div>
+            <div class="field">
+              <label>Launch Command</label>
+              <input type="text" id="detail-launch-cmd" placeholder="e.g. python server.py  or  npm start">
+            </div>
+            <div class="field">
+              <label>Working Directory</label>
+              <input type="text" id="detail-working-dir" placeholder="/path/to/tool  (blank = inherit)">
+            </div>
+          </div>
+
+          <!-- UI URL -->
+          <div class="config-section">
+            <div class="section-title">Embedded UI (optional)</div>
+            <div class="field">
+              <label>UI URL — loaded in the main panel BrowserView</label>
+              <input type="text" id="detail-ui-url" placeholder="e.g. http://localhost:8080">
+            </div>
+          </div>
+
+          <!-- Manifest / context -->
+          <div class="config-section">
+            <div class="section-title">Context / Manifest (JSON)</div>
+            <div class="field">
+              <label>Editable manifest JSON — leave blank for none</label>
+              <textarea id="manifest-json" rows="8" placeholder='{"name": "My Tool", "description": "…", "capabilities": []}'></textarea>
+            </div>
+          </div>
+
+          <!-- Actions -->
+          <div class="config-section">
+            <div class="section-title">Actions</div>
+            <div class="action-row">
+              <button class="btn btn-success" id="detail-launch-btn">▶ Launch</button>
+              <button class="btn btn-danger"  id="detail-stop-btn" >■ Stop</button>
+              <button class="btn btn-success" id="detail-enable-btn">Enable</button>
+              <button class="btn btn-secondary" id="detail-disable-btn">Disable</button>
+              <button class="btn btn-danger" id="detail-remove-btn">Remove Tool</button>
+            </div>
+          </div>
+
+        </div><!-- /.detail-body -->
+
+      </div><!-- /#detail-panel -->
+
+    </div><!-- /.tool-detail-pane -->
+  </div><!-- /.tool-layout -->
+
+  <!-- Status bar -->
+  <div id="status-bar">Ready.</div>
+
+  <script src="src/renderer/toolConfigRenderer.js"></script>
+</body>
+</html>

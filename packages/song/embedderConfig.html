@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Embedder Configuration — Song</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    :root {
+      --bg:               #ffffff;
+      --surface:          #f5f5f5;
+      --border:           #d4d4d4;
+      --text:             #111111;
+      --text-muted:       #666666;
+      --text-faint:       #aaaaaa;
+      --accent:           #111111;
+      --user-bubble-bg:   #111111;
+      --user-bubble-text: #ffffff;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* ====== HEADER ====== */
+    .config-header {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+      background-color: var(--surface);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-shrink: 0;
+    }
+
+    .config-header h2 {
+      font-size: 18px;
+      font-weight: 600;
+      color: var(--accent);
+    }
+
+    .config-header .subtitle {
+      font-size: 12px;
+      color: var(--text-faint);
+      margin-top: 2px;
+    }
+
+    /* ====== SCROLLABLE BODY ====== */
+    .config-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 0;
+    }
+
+    /* ====== SECTIONS ====== */
+    .config-section {
+      padding: 14px 20px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .config-section:last-child {
+      border-bottom: none;
+    }
+
+    .section-title {
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--text-faint);
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin-bottom: 12px;
+    }
+
+    .field {
+      margin-bottom: 12px;
+    }
+
+    .field:last-child {
+      margin-bottom: 0;
+    }
+
+    label {
+      display: block;
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    select,
+    input[type="text"],
+    input[type="number"],
+    textarea {
+      width: 100%;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px 12px;
+      color: var(--text);
+      font-size: 14px;
+      font-family: inherit;
+      box-sizing: border-box;
+      transition: border-color 0.2s;
+    }
+
+    select:focus,
+    input:focus,
+    textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    .model-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .model-row select {
+      flex: 1;
+    }
+
+    .icon-btn {
+      background: var(--user-bubble-bg);
+      color: var(--user-bubble-text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px 12px;
+      cursor: pointer;
+      font-size: 16px;
+      transition: background-color 0.2s;
+      flex-shrink: 0;
+    }
+
+    .icon-btn:hover {
+      background: var(--accent);
+    }
+
+    .danger-btn {
+      background: rgba(239, 68, 68, 0.15);
+      border: 1px solid rgba(239, 68, 68, 0.5);
+      color: #dc2626;
+      border-radius: 6px;
+      padding: 10px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 0.2s;
+    }
+
+    .danger-btn:hover {
+      background: rgba(239, 68, 68, 0.25);
+    }
+
+    .action-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .action-btn {
+      flex: 1;
+      min-width: 120px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      background: var(--user-bubble-bg);
+      color: var(--user-bubble-text);
+      transition: background-color 0.2s;
+    }
+
+    .action-btn:hover {
+      background: var(--accent);
+    }
+
+    /* ====== PROVIDER SELECTOR ====== */
+    .provider-option {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      margin-bottom: 8px;
+      cursor: pointer;
+      transition: border-color 0.2s, background-color 0.2s;
+    }
+
+    .provider-option:hover {
+      border-color: var(--accent);
+    }
+
+    .provider-option.selected {
+      border-color: var(--accent);
+      background: rgba(0, 0, 255, 0.08);
+    }
+
+    .provider-option input[type="radio"] {
+      accent-color: var(--accent);
+      width: auto;
+      margin: 0;
+    }
+
+    .provider-option .provider-label {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .provider-option .provider-desc {
+      font-size: 11px;
+      color: var(--text-faint);
+      margin-top: 2px;
+    }
+
+    /* ====== STATUS BADGE ====== */
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .status-badge.ok {
+      background: rgba(34, 197, 94, 0.15);
+      color: #4ade80;
+    }
+
+    .status-badge.warn {
+      background: rgba(251, 191, 36, 0.15);
+      color: #fbbf24;
+    }
+
+    .status-badge.err {
+      background: rgba(239, 68, 68, 0.15);
+      color: #dc2626;
+    }
+
+    .status-badge.info {
+      background: rgba(96, 165, 250, 0.15);
+      color: #60a5fa;
+    }
+
+    /* ====== EMBEDDING OUTPUT ====== */
+    .embedding-output {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px 12px;
+      font-family: 'Courier New', monospace;
+      font-size: 12px;
+      color: var(--text-muted);
+      max-height: 120px;
+      overflow-y: auto;
+      word-break: break-all;
+      line-height: 1.6;
+    }
+
+    .embedding-meta {
+      display: flex;
+      gap: 16px;
+      margin-top: 8px;
+      font-size: 12px;
+      color: var(--text-faint);
+    }
+
+    .embedding-meta span {
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    /* ====== FOOTER ACTIONS ====== */
+    .config-footer {
+      padding: 16px 20px;
+      border-top: 1px solid var(--border);
+      background-color: var(--surface);
+      display: flex;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .config-footer button {
+      flex: 1;
+      border: none;
+      border-radius: 6px;
+      padding: 12px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color 0.2s;
+    }
+
+    #test-connection-btn {
+      background: var(--text);
+      color: var(--bg);
+    }
+
+    #test-connection-btn:hover {
+      background: var(--text-muted);
+    }
+
+    #save-config-btn {
+      background: #4ade80;
+      color: #000;
+    }
+
+    #save-config-btn:hover {
+      background: #22c55e;
+    }
+
+    /* ====== STATUS MESSAGE ====== */
+    .status-message {
+      padding: 10px 20px;
+      font-size: 12px;
+      color: var(--text-muted);
+      min-height: 36px;
+      background-color: var(--surface);
+      border-top: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .status-message.success { color: #4ade80; }
+    .status-message.error   { color: #dc2626; }
+
+    /* ====== SCROLLBAR ====== */
+    ::-webkit-scrollbar { width: 8px; }
+    ::-webkit-scrollbar-track { background: var(--bg); }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--accent); }
+  </style>
+</head>
+<body>
+
+  <!-- Header -->
+  <div class="config-header">
+    <div>
+      <h2>⚙️ Embedder Configuration</h2>
+      <div class="subtitle">Configure embedding provider and vector store for RAG</div>
+    </div>
+  </div>
+
+  <!-- Scrollable body -->
+  <div class="config-body">
+
+    <!-- Provider Selection -->
+    <div class="config-section">
+      <div class="section-title">Provider</div>
+
+      <div class="provider-option" data-provider="ollama">
+        <input type="radio" name="provider" value="ollama">
+        <div>
+          <div class="provider-label">Ollama</div>
+          <div class="provider-desc">Local inference via Ollama</div>
+        </div>
+      </div>
+
+      <div class="provider-option" data-provider="lmstudio">
+        <input type="radio" name="provider" value="lmstudio">
+        <div>
+          <div class="provider-label">LM Studio</div>
+          <div class="provider-desc">Local inference via LM Studio</div>
+        </div>
+      </div>
+
+      <div class="provider-option" data-provider="none">
+        <input type="radio" name="provider" value="none">
+        <div>
+          <div class="provider-label">None (Fallback)</div>
+          <div class="provider-desc">Hash-based embeddings — no semantic meaning</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Ollama Settings -->
+    <div class="config-section" id="ollama-settings" style="display:none;">
+      <div class="section-title">Ollama Settings</div>
+      <div class="field">
+        <label>Endpoint URL</label>
+        <input type="text" id="ollama-endpoint" placeholder="http://localhost:11434">
+      </div>
+      <div class="field">
+        <label>Model</label>
+        <div class="model-row">
+          <select id="ollama-model">
+            <option value="">Select a model</option>
+          </select>
+          <button class="icon-btn" id="fetch-ollama-models-btn" title="Fetch available models">⟳</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- LM Studio Settings -->
+    <div class="config-section" id="lmstudio-settings" style="display:none;">
+      <div class="section-title">LM Studio Settings</div>
+      <div class="field">
+        <label>Endpoint URL</label>
+        <input type="text" id="lmstudio-endpoint" placeholder="http://localhost:1234">
+      </div>
+      <div class="field">
+        <label>Model</label>
+        <div class="model-row">
+          <select id="lmstudio-model">
+            <option value="">Select a model</option>
+          </select>
+          <button class="icon-btn" id="fetch-lm-models-btn" title="Fetch available models">⟳</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Database Status -->
+    <div class="config-section">
+      <div class="section-title">Database</div>
+      <div class="field">
+        <label>Status</label>
+        <div id="db-status" class="status-badge info">Loading…</div>
+      </div>
+      <div class="field">
+        <label>Documents</label>
+        <div id="db-doc-count" style="font-size:14px;color:var(--text-muted);">—</div>
+      </div>
+    </div>
+
+    <!-- Actions -->
+    <div class="config-section">
+      <div class="section-title">Actions</div>
+      <div class="action-row">
+        <button class="action-btn" id="reindex-btn">🔄 Re-index All</button>
+        <button class="danger-btn" id="clear-db-btn">🗑 Clear Database</button>
+        <button class="action-btn" id="migrate-btn">📦 Migrate Legacy Data</button>
+      </div>
+    </div>
+
+    <!-- Test Embedding -->
+    <div class="config-section">
+      <div class="section-title">Test Embedding</div>
+      <div class="field">
+        <label>Input Text</label>
+        <textarea id="test-input" rows="3" placeholder="Type something to test the current embedder…"></textarea>
+      </div>
+      <div class="field">
+        <button class="action-btn" id="test-embed-btn" style="width:100%;">Generate Embedding</button>
+      </div>
+      <div class="field" id="embedding-result-section" style="display:none;">
+        <label>Output</label>
+        <div class="embedding-output" id="embedding-output"></div>
+        <div class="embedding-meta">
+          Dimension: <span id="emb-dimension">—</span>
+          Tokens: <span id="emb-tokens">—</span>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /.config-body -->
+
+  <!-- Footer -->
+  <div class="config-footer">
+    <button id="test-connection-btn">Test Connection</button>
+    <button id="save-config-btn">Save Configuration</button>
+  </div>
+
+  <!-- Status -->
+  <div id="config-status" class="status-message"></div>
+
+  <script src="src/renderer/embedderConfigRenderer.js"></script>
+</body>
+</html>

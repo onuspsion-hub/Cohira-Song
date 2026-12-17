@@ -1,0 +1,794 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Model Configuration — Song</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    :root {
+      --bg:               #ffffff;
+      --surface:          #f5f5f5;
+      --surface2:         #eaeaea;
+      --border:           #d4d4d4;
+      --text:             #111111;
+      --text-muted:       #666666;
+      --text-faint:       #aaaaaa;
+      --accent:           #111111;
+      --user-bubble-bg:   #111111;
+      --user-bubble-text: #ffffff;
+      --bot-bubble-bg:    #eeeeee;
+      --bot-bubble-text:  #111111;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* ====== HEADER ====== */
+    .config-header {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+      background-color: var(--surface);
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      flex-shrink: 0;
+    }
+
+    .config-header h2 {
+      font-size: 18px;
+      font-weight: 600;
+      color: var(--accent);
+    }
+
+    .config-header .subtitle {
+      font-size: 12px;
+      color: var(--text-faint);
+      margin-top: 2px;
+    }
+
+    /* Active Profile Display */
+    .active-profile-display {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 4px;
+    }
+
+    .active-profile-label {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--text-faint);
+    }
+
+    .active-profile-name {
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--accent);
+      padding: 4px 12px;
+      background: var(--bg);
+      border: 1px solid var(--accent);
+      border-radius: 4px;
+      max-width: 200px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .active-profile-name.empty {
+      color: var(--text-faint);
+      border-color: var(--border);
+      font-style: italic;
+    }
+
+    /* ====== SCROLLABLE BODY ====== */
+    .config-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 0;
+    }
+
+    /* ====== SECTIONS ====== */
+    .config-section {
+      padding: 14px 20px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .config-section:last-child {
+      border-bottom: none;
+    }
+
+    .section-title {
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--text-faint);
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin-bottom: 12px;
+    }
+
+    .field {
+      margin-bottom: 12px;
+    }
+
+    .field:last-child {
+      margin-bottom: 0;
+    }
+
+    label {
+      display: block;
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    select,
+    input[type="text"],
+    input[type="number"],
+    input[type="password"],
+    textarea {
+      width: 100%;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px 12px;
+      color: var(--text);
+      font-size: 14px;
+      font-family: inherit;
+      box-sizing: border-box;
+      transition: border-color 0.2s;
+    }
+
+    select:focus,
+    input:focus,
+    textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    input[type="range"] {
+      width: 100%;
+      margin: 8px 0 4px 0;
+      accent-color: var(--accent);
+      background: transparent;
+    }
+
+    .range-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 4px;
+    }
+
+    .range-value {
+      color: var(--accent);
+      font-weight: 600;
+      font-size: 14px;
+    }
+
+    .model-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .model-row select {
+      flex: 1;
+    }
+
+    .model-card-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 10px;
+      margin-top: 10px;
+    }
+
+    .model-card {
+      min-height: 82px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--surface);
+      color: var(--text);
+      padding: 12px;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 4px;
+      transition: background-color 0.16s, color 0.16s, border-color 0.16s, transform 0.16s;
+    }
+
+    .model-card:hover {
+      border-color: var(--accent);
+      transform: translateY(-1px);
+    }
+
+    .model-card.selected {
+      background: var(--text);
+      color: var(--bg);
+      border-color: var(--text);
+    }
+
+    .model-card.empty {
+      border-style: dashed;
+      color: var(--text-muted);
+    }
+
+    .model-card-title {
+      font-weight: 700;
+      font-size: 14px;
+      line-height: 1.25;
+      overflow-wrap: anywhere;
+    }
+
+    .model-card-meta {
+      font-size: 12px;
+      color: inherit;
+      opacity: 0.74;
+      overflow-wrap: anywhere;
+    }
+
+    .model-picker-panel {
+      display: none;
+      margin-top: 12px;
+      padding: 12px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--surface);
+    }
+
+    .model-picker-panel.open {
+      display: block;
+    }
+
+    .model-picker-error {
+      display: none;
+      margin-top: 8px;
+    }
+
+    .model-picker-error.visible {
+      display: block;
+    }
+
+    .provider-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .provider-row select {
+      flex: 1;
+    }
+
+    #endpoint-popover {
+      position: absolute;
+      top: calc(100% + 8px);
+      left: 0;
+      right: 0;
+      z-index: 999;
+      background: var(--surface);
+      border: 1px solid var(--text);
+      border-radius: 8px;
+      padding: 14px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+    }
+
+    .popover-title {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 10px;
+    }
+
+    .popover-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .popover-actions button {
+      flex: 1;
+      border: none;
+      border-radius: 6px;
+      padding: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    #endpoint-popover-save {
+      background: var(--text);
+      color: var(--bg);
+    }
+
+    #endpoint-popover-save:hover {
+      background: var(--text-muted);
+    }
+
+    #endpoint-popover-cancel {
+      background: var(--user-bubble-bg);
+      color: var(--user-bubble-text);
+    }
+
+    #endpoint-popover-cancel:hover {
+      background: var(--accent);
+    }
+
+    .workspace-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .workspace-row select {
+      flex: 1;
+    }
+
+    .create-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      margin-top: 10px;
+    }
+
+    .create-row input {
+      flex: 1;
+      margin: 0;
+    }
+
+    .create-row button,
+    .danger-btn {
+      flex-shrink: 0;
+      background: var(--user-bubble-bg);
+      color: var(--user-bubble-text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 0.2s;
+    }
+
+    .create-row button:hover {
+      background: var(--accent);
+    }
+
+    .danger-btn {
+      background: rgba(239, 68, 68, 0.15);
+      border-color: rgba(239, 68, 68, 0.5);
+      color: #dc2626;
+    }
+
+    .danger-btn:hover {
+      background: rgba(239, 68, 68, 0.25);
+    }
+
+    .icon-btn {
+      background: var(--user-bubble-bg);
+      color: var(--user-bubble-text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px 12px;
+      cursor: pointer;
+      font-size: 16px;
+      transition: background-color 0.2s;
+      flex-shrink: 0;
+    }
+
+    .icon-btn:hover {
+      background: var(--accent);
+    }
+
+    /* ====== WORKSPACE SELECTOR ====== */
+    #workspace-selector {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px 28px 10px 12px;
+      color: var(--text);
+      font-size: 14px;
+      cursor: pointer;
+      width: 100%;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23eaeaea' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 8px center;
+      -webkit-appearance: none;
+      appearance: none;
+    }
+
+    /* ====== FOOTER ACTIONS ====== */
+    .config-footer {
+      padding: 16px 20px;
+      border-top: 1px solid var(--border);
+      background-color: var(--surface);
+      display: flex;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .config-footer button {
+      flex: 1;
+      border: none;
+      border-radius: 6px;
+      padding: 12px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color 0.2s;
+    }
+
+    #test-connection-btn {
+      background: var(--text);
+      color: var(--bg);
+    }
+
+    #test-connection-btn:hover {
+      background: var(--text-muted);
+    }
+
+    #save-config-btn {
+      background: #4ade80;
+      color: #000;
+    }
+
+    #save-config-btn:hover {
+      background: #22c55e;
+    }
+
+    /* ====== STATUS MESSAGE ====== */
+    .status-message {
+      padding: 10px 20px;
+      font-size: 12px;
+      color: var(--text-muted);
+      min-height: 36px;
+      background-color: var(--surface);
+      border-top: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .status-message.success { color: #4ade80; }
+    .status-message.error   { color: #dc2626; }
+
+    /* ====== CODEX NOTICE BANNER ====== */
+    .codex-notice {
+      margin-top: 6px;
+      padding: 10px 14px;
+      background: rgba(59, 130, 246, 0.12);
+      border: 1px solid rgba(59, 130, 246, 0.4);
+      border-radius: 6px;
+      font-size: 12px;
+      color: #1e40af;
+      line-height: 1.5;
+    }
+
+    /* ====== FIELD WARNING ====== */
+    .field-warning {
+      margin-top: 6px;
+      padding: 6px 10px;
+      background: rgba(251, 191, 36, 0.15);
+      border: 1px solid rgba(251, 191, 36, 0.4);
+      border-radius: 4px;
+      font-size: 12px;
+      color: #92400e;
+      line-height: 1.4;
+    }
+
+    /* ====== SCROLLBAR ====== */
+    ::-webkit-scrollbar { width: 8px; }
+    ::-webkit-scrollbar-track { background: var(--bg); }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--accent); }
+  </style>
+</head>
+<body>
+
+  <!-- Header -->
+  <div class="config-header">
+    <div>
+      <h2>⚙️ Model Configuration</h2>
+      <div class="subtitle">Configure the LLM provider and model settings for your workspace</div>
+    </div>
+    <div class="active-profile-display">
+      <span class="active-profile-label">Active Profile</span>
+      <span class="active-profile-name empty" id="active-profile-name">No workspace selected</span>
+    </div>
+  </div>
+
+  <!-- Scrollable body -->
+  <div class="config-body">
+
+    <!-- Workspace -->
+    <div class="config-section">
+      <div class="section-title">Workspace</div>
+      <div class="field">
+        <label>Workspace Selection</label>
+        <div class="workspace-row">
+          <select id="workspace-selector">
+            <option value="">Select Workspace</option>
+          </select>
+          <button class="danger-btn" id="delete-workspace-btn" title="Delete selected workspace" disabled>🗑</button>
+        </div>
+      </div>
+      <div class="field">
+        <label>New Workspace</label>
+        <div class="create-row">
+          <input type="text" id="new-workspace-name" placeholder="Workspace name…" maxlength="64">
+          <button id="create-workspace-btn">+ Create</button>
+        </div>
+      </div>
+      <div class="field">
+        <label>Working Directory</label>
+        <div class="create-row">
+          <input type="text" id="working-dir" placeholder="Leave empty for unrestricted access">
+          <button class="icon-btn" id="browse-working-dir-btn" title="Browse for folder">📁</button>
+        </div>
+        <div id="working-dir-warning" class="field-warning" style="display:none;">
+          ⚠️ No working directory set — the model will have unrestricted file system access.
+        </div>
+      </div>
+    </div>
+
+    <!-- Provider -->
+    <div class="config-section">
+      <div class="section-title">Provider</div>
+      <div class="field">
+        <label>LLM Provider</label>
+        <div class="provider-row" style="position:relative;">
+<select id="provider-select">
+             <option value="ollama">Ollama (Local)</option>
+             <option value="cohira-local">Cohira Local (Managed)</option>
+             <option value="lmstudio">LM Studio (Local)</option>
+             <option value="localai">OpenAI API</option>
+             <option value="vllm">vLLM (Local)</option>
+             <option value="openai">OpenAI (Cloud)</option>
+             <option value="anthropic">Anthropic Claude</option>
+             <option value="openrouter">OpenRouter (Cloud)</option>
+             <option value="codex">Codex SDK (Local Agent)</option>
+             <option value="custom">Custom</option>
+           </select>
+          <button class="icon-btn" id="endpoint-gear-btn" title="Configure server address">⚙</button>
+
+          <!-- Endpoint popover -->
+          <div id="endpoint-popover" style="display:none;">
+            <div class="popover-title">Server Address</div>
+            <input type="text" id="endpoint-popover-input" placeholder="http://localhost:11434">
+            <div class="popover-actions">
+              <button id="endpoint-popover-save">Save</button>
+              <button id="endpoint-popover-cancel">Cancel</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="field" id="provider-endpoint-section" style="display:none;">
+        <label>Endpoint URL</label>
+        <input type="text" id="provider-endpoint" placeholder="http://localhost:11434">
+      </div>
+      <div class="field" id="api-key-section" style="display:none;">
+        <label>API Key</label>
+        <input type="password" id="api-key" placeholder="sk-...">
+      </div>
+      <div class="field" id="local-inference-section" style="display:none;">
+        <label>Local Runtime</label>
+        <select id="local-inference-backend">
+          <option value="mlx">MLX (macOS Apple Silicon)</option>
+          <option value="vllm">vLLM (NVIDIA GPU / x86)</option>
+          <option value="llama">llama.cpp (GGUF fallback)</option>
+        </select>
+        <label style="margin-top:10px;">Model Discovery Directory</label>
+        <div class="create-row">
+          <input type="text" id="local-model-discovery-root" placeholder="~/.cache/huggingface/hub">
+          <button class="icon-btn" id="browse-local-model-root-btn" title="Browse for model directory">📁</button>
+        </div>
+        <div id="local-runtime-status" class="codex-notice" style="margin-top:10px;">
+          <strong>Runtime:</strong> stopped
+          <div id="local-runtime-details" style="margin-top:4px;color:var(--text-muted);"></div>
+          <div id="local-runtime-requirements" style="margin-top:4px;color:var(--text-muted);"></div>
+        </div>
+        <div class="create-row" style="margin-top:10px;">
+          <button id="local-runtime-start-btn">Start</button>
+          <button id="local-runtime-test-btn">Test</button>
+          <button id="local-runtime-stop-btn">Stop</button>
+        </div>
+        <label style="margin-top:10px;">Model Path or Hugging Face Repo</label>
+        <div class="create-row">
+          <input type="text" id="local-inference-model" placeholder="mlx-community/Qwen3-8B-4bit or /models/model.gguf">
+          <button class="icon-btn" id="browse-local-model-btn" title="Browse for model file">📁</button>
+        </div>
+        <label style="margin-top:10px;">Runtime Command</label>
+        <input type="text" id="local-inference-command" placeholder="mlx_lm.server, vllm, or llama-server">
+        <div class="two-col-fields" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px;">
+          <div>
+            <label>Port</label>
+            <input type="number" id="local-inference-port" min="1024" max="65535" value="8080">
+          </div>
+          <div>
+            <label>GPU Memory</label>
+            <input type="text" id="local-inference-gpu-memory" placeholder="vLLM: 0.9">
+          </div>
+          <div>
+            <label>DType</label>
+            <input type="text" id="local-inference-dtype" placeholder="vLLM: auto">
+          </div>
+          <div>
+            <label>Tensor Parallel</label>
+            <input type="number" id="local-inference-tensor-parallel" min="1" placeholder="vLLM">
+          </div>
+          <div>
+            <label>Template Args</label>
+            <input type="text" id="local-inference-template-args" placeholder='MLX: {"enable_thinking":false}'>
+          </div>
+          <div>
+            <label>GPU Layers</label>
+            <input type="number" id="local-inference-gpu-layers" placeholder="llama.cpp">
+          </div>
+          <div>
+            <label>Threads</label>
+            <input type="number" id="local-inference-threads" placeholder="llama.cpp">
+          </div>
+        </div>
+      </div>
+      <!-- Codex SDK notification banner -->
+      <div class="field" id="codex-banner" style="display:none;">
+        <div class="codex-notice">
+          <strong>Codex SDK Active</strong><br>
+          Song will run the local Codex SDK/CLI agent in the selected working directory. Song shell tools are disabled for this provider.
+        </div>
+      </div>
+      <!-- Codex sandbox selector -->
+      <div class="field" id="codex-sandbox-section" style="display:none;">
+        <label>Codex Sandbox</label>
+        <select id="codex-sandbox-select">
+          <option value="workspace_write">Workspace Write (default)</option>
+          <option value="read_only">Read Only</option>
+          <option value="full_access">Full Access</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- Model -->
+    <div class="config-section">
+      <div class="section-title">Model</div>
+      <div class="field">
+        <label>Selected Model</label>
+        <div class="model-card-list" id="model-card-list">
+          <button type="button" class="model-card empty" id="current-model-card">
+            <span class="model-card-title">No model selected</span>
+            <span class="model-card-meta">Click Add Model to choose one</span>
+          </button>
+          <button type="button" class="model-card empty" id="add-model-card-btn">
+            <span class="model-card-title">+ Add Model</span>
+            <span class="model-card-meta">Pick from the provider model list</span>
+          </button>
+        </div>
+        <div class="model-picker-panel" id="model-picker-panel">
+          <label>Choose Model</label>
+        <div class="model-row">
+          <select id="model-select">
+            <option value="">Select a model</option>
+          </select>
+          <button class="icon-btn" id="refresh-models-btn" title="Refresh model list">⟳</button>
+        </div>
+          <div id="model-picker-error" class="field-warning model-picker-error"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Generation -->
+    <div class="config-section">
+      <div class="section-title">Generation Settings</div>
+      <div class="field">
+        <div class="range-row">
+          <label style="margin:0;">Temperature</label>
+          <span class="range-value" id="temperature-value">0.7</span>
+        </div>
+        <input type="range" id="temperature-slider" min="0" max="2" step="0.05" value="0.7">
+      </div>
+      <div class="field">
+        <label>Max Tokens (output)</label>
+        <input type="number" id="max-tokens" value="2048" min="1" max="32768">
+      </div>
+      <div class="field">
+        <label>Context Window — num_ctx</label>
+        <input type="number" id="num-ctx" value="4096" min="512" max="131072" step="512">
+      </div>
+      <div class="field">
+        <div class="range-row">
+          <label style="margin:0;">Top P</label>
+          <span class="range-value" id="top-p-value">0.9</span>
+        </div>
+        <input type="range" id="top-p-slider" min="0" max="1" step="0.05" value="0.9">
+        <small style="color:var(--text-muted);display:block;margin-top:4px;">Nucleus sampling — lower = more focused</small>
+      </div>
+      <div class="field">
+        <label>Top K</label>
+        <input type="number" id="top-k" value="40" min="1" max="100">
+        <small style="color:var(--text-muted);display:block;margin-top:4px;">Token pool size — only Ollama/Anthropic/OpenRouter</small>
+      </div>
+      <div class="field">
+        <div class="range-row">
+          <label style="margin:0;">Frequency Penalty</label>
+          <span class="range-value" id="freq-penalty-value">0</span>
+        </div>
+        <input type="range" id="freq-penalty-slider" min="-2" max="2" step="0.1" value="0">
+        <small style="color:var(--text-muted);display:block;margin-top:4px;">Penalize repeated tokens — higher = less repetition</small>
+      </div>
+      <div class="field">
+        <div class="range-row">
+          <label style="margin:0;">Presence Penalty</label>
+          <span class="range-value" id="pres-penalty-value">0</span>
+        </div>
+        <input type="range" id="pres-penalty-slider" min="-2" max="2" step="0.1" value="0">
+        <small style="color:var(--text-muted);display:block;margin-top:4px;">Penalize token presence — higher = more topic diversity</small>
+      </div>
+      <div class="field">
+        <label>Chat Mode</label>
+        <select id="chat-mode-select">
+          <option value="chat">Chat (with general knowledge)</option>
+          <option value="query">Query (strict RAG only)</option>
+          <option value="agent">Agent (with tools)</option>
+        </select>
+      </div>
+      <div class="field" style="flex-direction:row; align-items:center; gap:10px;">
+        <input type="checkbox" id="debug-logging" style="width:auto; margin:0;">
+        <label for="debug-logging" style="margin:0; cursor:pointer;">Debug logging — print full request/response to console</label>
+      </div>
+      <div class="field" style="flex-direction:row; align-items:center; gap:10px;">
+        <input type="checkbox" id="show-reasoning" style="width:auto; margin:0;">
+        <label for="show-reasoning" style="margin:0; cursor:pointer;">Show Reasoning — display model's thinking process</label>
+      </div>
+      <div class="field" style="flex-direction:row; align-items:center; gap:10px;">
+        <input type="checkbox" id="stream-enabled" style="width:auto; margin:0;">
+        <label for="stream-enabled" style="margin:0; cursor:pointer;">Enable Streaming — show assistant output live as it arrives</label>
+      </div>
+      <div class="field" style="flex-direction:row; align-items:center; gap:10px;">
+        <input type="checkbox" id="context-display" style="width:auto; margin:0;">
+        <label for="context-display" style="margin:0; cursor:pointer;">Context Display Window — show the full context sent to the model (system prompt, tools, RAG, history) in a separate window</label>
+      </div>
+    </div>
+
+    <!-- System Prompt -->
+    <div class="config-section">
+      <div class="section-title">System Prompt</div>
+      <div class="field">
+        <label>Override System Prompt</label>
+        <textarea id="system-prompt" rows="5" placeholder="Leave empty to use Kairo's default prompt ..."></textarea>
+        <small id="system-prompt-hint" style="color:var(--text-muted);display:block;margin-top:6px;">
+          Using Kairo's default prompt. <a href="#" id="view-default-prompt" style="color:var(--primary);">View SYSTEM_PROMPT.md</a>
+        </small>
+      </div>
+    </div>
+
+  </div><!-- /.config-body -->
+
+  <!-- Footer -->
+  <div class="config-footer">
+    <button id="test-connection-btn">Test Connection</button>
+    <button id="save-config-btn">Save Configuration</button>
+  </div>
+
+  <!-- Status -->
+  <div id="config-status" class="status-message"></div>
+
+  <script src="src/renderer/modelConfigRenderer.js"></script>
+</body>
+</html>

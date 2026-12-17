@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title desc">
+  <title id="title">Cohira symbol</title>
+  <desc id="desc">An abstract connected C-shaped mark for Cohira.</desc>
+  <defs>
+    <linearGradient id="cohira-symbol-gradient" x1="14" y1="16" x2="50" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#b7ff6a"/>
+      <stop offset=".56" stop-color="#00bfa6"/>
+      <stop offset="1" stop-color="#54d9ff"/>
+    </linearGradient>
+  </defs>
+  <path d="M42.5 19.5H31.8c-7.1 0-12.9 5.6-12.9 12.5s5.8 12.5 12.9 12.5h6.4" fill="none" stroke="url(#cohira-symbol-gradient)" stroke-linecap="round" stroke-linejoin="round" stroke-width="8"/>
+  <path d="M43.5 44.5c-6.9 0-12.5-5.6-12.5-12.5s5.6-12.5 12.5-12.5h1.4" fill="none" stroke="#07111f" stroke-linecap="round" stroke-linejoin="round" stroke-opacity=".72" stroke-width="8"/>
+  <path d="M31.8 32h12.4" fill="none" stroke="#07111f" stroke-linecap="round" stroke-width="4.25"/>
+  <circle cx="31.8" cy="32" r="3.35" fill="#07111f"/>
+</svg>

@@ -1,0 +1,22 @@
+{
+  "name": "cohira-song",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Song Electron desktop app and its in-repository libraries",
+  "scripts": {
+    "build": "pnpm run build:core",
+    "build:core": "pnpm --filter @song-swarm/llm-core run build && pnpm --filter @song-swarm/tool-core run build",
+    "test": "pnpm -r test",
+    "lint": "pnpm -r lint",
+    "start": "pnpm run build:core && pnpm --filter song run start",
+    "package": "pnpm run build:core && pnpm --filter song run package",
+    "package:mac": "pnpm run build:core && pnpm --filter song run package:mac",
+    "package:linux": "pnpm run build:core && pnpm --filter song run package:linux",
+    "package:win64": "pnpm run build:core && pnpm --filter song run package:win64"
+  },
+  "engines": {
+    "node": ">=22.13.0",
+    "pnpm": ">=11.16.0"
+  },
+  "packageManager": "pnpm@11.16.0"
+}
