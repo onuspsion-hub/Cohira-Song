@@ -298,12 +298,40 @@ module.exports = {
   makers: [
     // Windows
     {
-      name: '@electron-forge/maker-squirrel',
+      name: '@electron-forge/maker-wix',
       config: {
         name: 'Song',
-        setupIcon: './build-resources/icon.ico',
-        // Squirrel doesn't support the same NSIS options, but these are the closest equivalents
-        noMsi: true
+        description: 'Cohira Song - Universal Shell for AI-assisted tools',
+        manufacturer: 'Cohira',
+        appUserModelId: 'ai.cohira.song',
+        icon: './build-resources/icon.ico',
+        arch: 'x64',
+        upgradeCode: '10D1C88B-01C2-4E3E-9BF5-65EC9F9ABE33',
+        shortcutFolderName: 'Cohira',
+        defaultInstallMode: 'perUser',
+        ui: {
+          chooseDirectory: true
+        },
+        lightSwitches: ['-sice:ICE38', '-sice:ICE64'],
+        features: {
+          autoUpdate: false,
+          autoLaunch: false
+        },
+        beforeCreate: (creator) => {
+          creator.wixTemplate = creator.wixTemplate
+            .replace(
+              'InstallScope="{{PackageScope}}"/>',
+              'InstallScope="{{PackageScope}}" InstallPrivileges="limited"/>'
+            )
+            .replace(
+              '<Directory Id="{{ProgramFilesFolder}}">',
+              '<Directory Id="LocalAppDataFolder">'
+            )
+            .replace('{{ApplicationName}} (Machine - MSI)', '{{ApplicationName}}')
+            .replace('{{ApplicationName}} (Machine)', '{{ApplicationName}}')
+            .replace('{{ApplicationName}} (User - MSI)', '{{ApplicationName}}')
+            .replace('{{ApplicationName}} (User)', '{{ApplicationName}}');
+        }
       }
     },
     {

@@ -13,7 +13,8 @@
     "package:mac": "pnpm run build:core && pnpm --filter song run package:mac",
     "package:macos-arm64": "node scripts/package-macos-arm64.mjs",
     "package:linux": "pnpm run build:core && pnpm --filter song run package:linux",
-    "package:win64": "pnpm run build:core && pnpm --filter song run package:win64"
+    "package:win64": "pnpm run build:core && pnpm --filter song run package:win64",
+    "make:win64": "pnpm run build:core && pnpm --filter song run make:win64"
   },
   "engines": {
     "node": ">=22.13.0",

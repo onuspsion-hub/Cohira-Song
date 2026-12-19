@@ -4,7 +4,6 @@ packages:
 allowBuilds:
   '@vscode/sqlite3': true
   electron: true
-  electron-winstaller: true
   esbuild: true
   fs-xattr: true
   macos-alias: true
@@ -17,7 +16,6 @@ nodeLinker: hoisted
 onlyBuiltDependencies:
   - '@vscode/sqlite3'
   - electron
-  - electron-winstaller
   - esbuild
 
 overrides:

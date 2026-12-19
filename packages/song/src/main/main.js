@@ -27,19 +27,6 @@ if (smokeTestDir) {
   });
 }
 
-// Handle Squirrel.Windows startup events (install/update/uninstall).
-// This module is optional outside Windows and should never prevent macOS/Linux startup.
-let isSquirrelStartup = false;
-try {
-  isSquirrelStartup = require('electron-squirrel-startup');
-} catch (error) {
-  isSquirrelStartup = false;
-}
-
-if (isSquirrelStartup) {
-  app.quit();
-}
-
 const path = require('path');
 const fs = require('fs');
 const os = require('os');

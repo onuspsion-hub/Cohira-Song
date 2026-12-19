@@ -38,10 +38,10 @@ async function setChatOnlyMode(entering) {
 function setupEventListeners() {
   // Send button click
   sendBtn.addEventListener('click', handleSend);
-  document.getElementById('attachImageBtn').addEventListener('click', attachImage);
+  document.getElementById('attachImageBtn').addEventListener('click', () => attachImage());
 
   // Open document in CodeView or prepare its path in the chat composer
-  uploadBtn.addEventListener('click', handleOpenDocument);
+  uploadBtn.addEventListener('click', () => handleOpenDocument());
   setupChatFileDrop();
   
   // Clear history button
