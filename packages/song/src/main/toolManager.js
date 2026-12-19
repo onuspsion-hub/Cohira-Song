@@ -271,6 +271,21 @@ function _isPortListening(port) {
  * listening), we connect to it and mark it running instead of spawning a
  * duplicate process. Otherwise we spawn it fresh.
  */
+function buildLaunchEnvironment(svc, assignedPort) {
+  const configured = svc.env ?? svc.manifest?.env ?? {};
+  const validation = require('./toolInstaller').validateLaunchEnv(configured, 'Tool env');
+  if (!validation.valid) throw new Error(validation.error);
+
+  const inherited = Object.fromEntries(
+    Object.entries(process.env).filter(([name]) => name.toLowerCase() !== 'cohira_bridge_port')
+  );
+  return {
+    ...inherited,
+    ...validation.env,
+    Cohira_BRIDGE_PORT: assignedPort.toString(),
+  };
+}
+
 async function handleLaunch(toolId) {
   const svc = globalStore.getService(toolId);
   if (!svc) return result(codes.TOOL_NOT_FOUND, 'Tool not found', { toolId });
@@ -312,11 +327,18 @@ async function handleLaunch(toolId) {
   const parts = svc.launchCommand.match(/(?:[^\s"\']+|"[^"]*"|\'[^\']*\')+/g) || [];
   const [cmd, ...args] = parts.map(p => p.replace(/^["\']|["\']$/g, ''));
   
-  // Set environment with the assigned port
-  const opts = { 
-    cwd: svc.workingDir || undefined, 
+  let env;
+  try {
+    env = buildLaunchEnvironment(svc, assignedPort);
+  } catch (err) {
+    ipcSync.setToolStatus(toolId, 'error');
+    return result(codes.TOOL_LAUNCH_FAILED, err.message, { toolId });
+  }
+
+  const opts = {
+    cwd: svc.workingDir || undefined,
     stdio: 'pipe',
-    env: { ...process.env, Cohira_BRIDGE_PORT: assignedPort.toString() }
+    env,
   };
 
   let proc;
@@ -566,6 +588,7 @@ module.exports = {
   initToolIpc,
   registerToolHandlers: () => {}, // IPC handlers registered in initToolIpc
   listTools,
+  buildLaunchEnvironment,
   handleLaunch,
   handleStop,
 };

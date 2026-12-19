@@ -411,6 +411,7 @@ function registerService(toolId, manifest, port = null) {
     launchCommand: existing.launchCommand ?? null,
     workingDir:    existing.workingDir    ?? null,
     uiUrl:         existing.uiUrl         ?? null,
+    env:           existing.env           ?? manifest.env ?? {},
     manifest,
     port,
     status: 'idle'

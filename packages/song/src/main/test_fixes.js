@@ -1015,6 +1015,36 @@ function verifyVenvPreservation() {
   }
 }
 
+function verifyToolLaunchEnvironment() {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'song-tool-env-'));
+  const previousPort = process.env.COHIRA_BRIDGE_PORT;
+  try {
+    const { validateLaunchEnv, getToolLaunchEnv } = require('./toolInstaller');
+    const { buildLaunchEnvironment } = require('./toolManager');
+
+    assert.strictEqual(validateLaunchEnv({ BAD_VALUE: 3 }, 'test env').valid, false);
+    assert.strictEqual(validateLaunchEnv({ COHIRA_BRIDGE_PORT: '9999' }, 'test env').valid, false);
+
+    fs.writeFileSync(path.join(directory, 'song-env.json'), JSON.stringify({ STATIC: 'resolved', GENERATED: 'yes' }));
+    const merged = getToolLaunchEnv(directory, { env: { STATIC: 'manifest', MANIFEST_ONLY: 'yes' } });
+    assert.strictEqual(merged.success, true);
+    assert.deepStrictEqual(merged.env, { STATIC: 'resolved', MANIFEST_ONLY: 'yes', GENERATED: 'yes' });
+
+    process.env.COHIRA_BRIDGE_PORT = 'stale';
+    const launchEnv = buildLaunchEnvironment({ env: merged.env }, 7338);
+    assert.strictEqual(launchEnv.Cohira_BRIDGE_PORT, '7338');
+    assert.strictEqual(Object.keys(launchEnv).filter(name => name.toLowerCase() === 'cohira_bridge_port').length, 1);
+    assert.strictEqual(launchEnv.GENERATED, 'yes');
+
+    fs.writeFileSync(path.join(directory, 'song-env.json'), JSON.stringify({ INVALID: ['not', 'a', 'string'] }));
+    assert.strictEqual(getToolLaunchEnv(directory, { env: {} }).success, false);
+  } finally {
+    if (previousPort === undefined) delete process.env.COHIRA_BRIDGE_PORT;
+    else process.env.COHIRA_BRIDGE_PORT = previousPort;
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+}
+
 function verifyBundledPython() {
   if (process.platform !== 'win32' || process.arch !== 'x64') return;
   const bundled = path.join(__dirname, '..', '..', 'bundled-tools', 'python', 'win32-x64', 'python.exe');
@@ -1257,7 +1287,7 @@ function verifyTurnIndexMigration() {
   }
 }
 
-verifyArchiveLookup().then(verifyPreparationAbort).then(verifyToolLoopAbort).then(verifyFileToolsWithInMemoryWorkspace).then(verifyFrozenToolResult).then(verifyStableProviderRequests).then(verifyTurnContextPrefix).then(verifyTurnContextPersistence).then(verifyTurnIndexMigration).then(verifyExplicitWebTools).then(verifyWebSearchResponses).then(verifyVenvPreservation).then(verifyBundledPython).then(verifyCorruptSecretPreservation).then(verifySecureCredentialWrites).then(verifyWindowsInferencePaths).then(() => {
+verifyArchiveLookup().then(verifyPreparationAbort).then(verifyToolLoopAbort).then(verifyFileToolsWithInMemoryWorkspace).then(verifyFrozenToolResult).then(verifyStableProviderRequests).then(verifyTurnContextPrefix).then(verifyTurnContextPersistence).then(verifyTurnIndexMigration).then(verifyExplicitWebTools).then(verifyWebSearchResponses).then(verifyToolLaunchEnvironment).then(verifyVenvPreservation).then(verifyBundledPython).then(verifyCorruptSecretPreservation).then(verifySecureCredentialWrites).then(verifyWindowsInferencePaths).then(() => {
   console.log('✓ Fix 17: archived context is available in bounded pages');
   console.log('✓ Fix 18: stopping during routing or context preparation cancels the turn');
   console.log('✓ Fix 19: stopping prevents additional tool calls');

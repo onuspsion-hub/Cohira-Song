@@ -278,6 +278,7 @@ function registerPlugin(plugin) {
     status: existing?.status || 'idle',
     manifest: plugin.manifest,
     manifestPath: path.join(plugin.pluginDir, MANIFEST_NAME),
+    env: existing?.env ?? plugin.manifest.env ?? {},
     // Plugin-derived fields (can be overridden by user via UI)
     launchCommand: existing?.launchCommand || plugin.launchCommand,
     workingDir: existing?.workingDir || plugin.workingDir,

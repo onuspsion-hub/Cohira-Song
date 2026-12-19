@@ -47,6 +47,10 @@ the canonical file SONG reads today.)
 | `description` | No | string | One-paragraph summary shown to the model. |
 | `author` | No | string | Attribution. |
 | `entry` | No | string | Entry **file name** (default `app.py`). SONG runs `<venv-python> <entry> --port <port>`. |
+| `env` | No | object | Environment variables injected into the tool process. Values must be strings, and keys must be valid environment-variable names. |
+| `installHook` | No | string | Python script run during install and update. Alias: `install_hook`. |
+| `install_hook` | No | string | Alias for `installHook`. |
+| `installHookArgs` | No | string[] | Additional arguments appended after the tool directory argument. |
 | `type` | No | string | `"bridge"` (RPC tool), `"webview"` (serves a UI), or `"tool"` (default). |
 | `port` | No | number | Preferred port. SONG auto-assigns a free port if missing or taken. |
 | `endpointId` | No | string | JSON-RPC endpoint id (defaults to `id`). |
@@ -73,6 +77,11 @@ the canonical file SONG reads today.)
   "description": "Does something useful.",
   "author": "You",
   "entry": "app.py",
+  "env": {
+    "MY_TOOL_MODE": "production"
+  },
+  "installHook": "install.py",
+  "installHookArgs": ["--quiet"],
   "type": "bridge",
   "port": 7333,
   "endpointId": "my-tool",
@@ -91,6 +100,57 @@ the canonical file SONG reads today.)
   "install_notes": "Requires Python 3.9+."
 }
 ```
+
+### Install Hooks and Resolved Environment
+
+Use an install hook for values that should be detected or resolved once, such as
+an installed host application's executable path. SONG runs the hook with its
+shared-venv Python and no shell interpolation:
+
+```text
+<venv-python> <installHook> <installed-tool-directory> [...installHookArgs]
+```
+
+The hook runs after dependency installation during directory installs, package
+installs, and updates. Skipping dependency installation does not skip the hook.
+The hook has a 30-minute timeout, and a non-zero exit fails the install or update.
+Use the passed tool directory as the source of truth rather than assuming the
+process working directory.
+
+A hook can return resolved launch values by writing `song-env.json` in the
+installed tool directory. The file must contain one JSON object whose values are
+strings:
+
+```json
+{
+  "HOST_APP_PATH": "C:\\Program Files\\Example\\Example.exe",
+  "TOOL_CACHE_DIR": "C:\\Users\\user\\AppData\\Local\\ExampleTool"
+}
+```
+
+SONG clears any previous generated file before invoking the hook, reads it on a
+successful install or update, and persists the result in the service record.
+Precedence is: manifest `env` values first, then hook-resolved `song-env.json`
+values. Arrays, nested objects, numbers, and invalid or protected variable names
+fail installation with an error. `Cohira_BRIDGE_PORT` is always reserved and is
+injected by SONG after all tool-provided values, so it cannot be overwritten.
+
+Environment values are configuration, not a secret store. Credentials and
+bearer tokens must continue to use SONG's existing secret/token mechanisms.
+
+### Port and Process Ownership
+
+Tools accept SONG's assigned port through `--port <port>` and/or
+`Cohira_BRIDGE_PORT`. Tools must not assign their own ports, scan for listeners,
+kill stale processes, or launch a second instance themselves. Launch is
+idempotent from SONG's perspective: SONG connects to a tracked live process or
+a listener already present on the assigned port instead of spawning another
+process.
+
+Stopping is also SONG-owned. SONG sends termination to the process it tracks and
+uses a forced termination fallback when needed. Tool code should shut down
+cleanly when requested; external host applications may require their own bridge
+cleanup, but port and PID ownership still belongs to SONG.
 
 ---
 
@@ -613,6 +673,9 @@ Before declaring your tool ready:
 
 - [ ] `bridge_context.json` has `id`, `name`, `entry`, and a complete `systemPrompt`.
 - [ ] Entry file accepts `--port <port>` (or reads `Cohira_BRIDGE_PORT`).
+- [ ] Any manifest `env` values are strings, and the reserved bridge-port variable is not declared.
+- [ ] Any install hook uses the passed tool-directory argument and writes valid `song-env.json` values when needed.
+- [ ] The launcher does not assign ports, scan listeners, or kill stale processes.
 - [ ] `rpc.discover` returns valid method descriptors with JSON schemas.
 - [ ] `rpc.ping` (or your `pre_check` method) responds correctly.
 - [ ] All advertised methods are implemented and callable.
@@ -641,8 +704,10 @@ Before declaring your tool ready:
 | Run two heavy jobs concurrently | Serialize through a single worker/queue so they don't fight over the same resources. |
 | Change method names after discovery | SONG caches the method list; restart to refresh. |
 | Require auth but not document it | The model can't guess your token. |
+| Put lifecycle process/port logic in a launcher | SONG owns assignment, idempotent launch, and tracked-process shutdown. |
+| Put credentials in manifest `env` or `song-env.json` | Use SONG's existing secret/token mechanisms. |
 | Return nested errors inside `result` | Use the JSON-RPC `error` field (or a top-level `{"error","hint"}` result). |
 
 ---
 
-*Last updated: 2026-10-02*
+*Last updated: 2026-12-19*

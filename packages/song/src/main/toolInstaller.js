@@ -19,6 +19,53 @@ const venvManager = require('./venvManager');
 const MANIFEST_NAME = 'bridge_context.json';
 const REQUIREMENTS_NAME = 'requirements.txt';
 const PACKAGE_EXTENSION = '.songtool';
+const RESOLVED_ENV_NAME = 'song-env.json';
+const PROTECTED_ENV_NAMES = new Set(['cohira_bridge_port']);
+
+function validateLaunchEnv(env, source) {
+  if (env === undefined || env === null) return { valid: true, env: {} };
+  if (typeof env !== 'object' || Array.isArray(env)) {
+    return { valid: false, error: `${source} must be an object of string values` };
+  }
+
+  const validated = {};
+  for (const [name, value] of Object.entries(env)) {
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) {
+      return { valid: false, error: `${source} contains invalid environment variable name: ${name}` };
+    }
+    if (PROTECTED_ENV_NAMES.has(name.toLowerCase())) {
+      return { valid: false, error: `${source} cannot override protected variable: ${name}` };
+    }
+    if (typeof value !== 'string') {
+      return { valid: false, error: `${source}.${name} must be a string` };
+    }
+    validated[name] = value;
+  }
+  return { valid: true, env: validated };
+}
+
+function readResolvedToolEnv(toolDir) {
+  const resolvedEnvPath = path.join(toolDir, RESOLVED_ENV_NAME);
+  if (!fs.existsSync(resolvedEnvPath)) return { success: true, env: {} };
+
+  try {
+    const parsed = JSON.parse(fs.readFileSync(resolvedEnvPath, 'utf8'));
+    const validation = validateLaunchEnv(parsed, RESOLVED_ENV_NAME);
+    if (!validation.valid) return { success: false, error: validation.error };
+    return { success: true, env: validation.env };
+  } catch (err) {
+    return { success: false, error: `Invalid ${RESOLVED_ENV_NAME}: ${err.message}` };
+  }
+}
+
+function getToolLaunchEnv(toolDir, manifest) {
+  const manifestEnv = validateLaunchEnv(manifest.env, 'Manifest env');
+  if (!manifestEnv.valid) return { success: false, error: manifestEnv.error };
+
+  const resolvedEnv = readResolvedToolEnv(toolDir);
+  if (!resolvedEnv.success) return resolvedEnv;
+  return { success: true, env: { ...manifestEnv.env, ...resolvedEnv.env } };
+}
 
 function getUserPluginsDir() {
   try {
@@ -117,6 +164,20 @@ function validateToolDirectory(toolDir) {
     }
   }
 
+  const envValidation = validateLaunchEnv(manifest.env, 'Manifest env');
+  if (!envValidation.valid) {
+    errors.push(envValidation.error);
+  }
+
+  if (fs.existsSync(path.join(toolDir, 'manifest.json'))) {
+    warnings.push('Legacy manifest.json is present; bridge_context.json is the canonical manifest');
+  }
+
+  const hookScript = manifest.installHook || manifest.install_hook;
+  if (hookScript && !fs.existsSync(path.join(toolDir, hookScript))) {
+    warnings.push(`Install hook script not found: ${hookScript}`);
+  }
+
   const entry = manifest.entry || 'app.py';
   const entryFile = path.join(toolDir, entry);
   if (!fs.existsSync(entryFile)) {
@@ -212,7 +273,7 @@ async function runInstallHook(toolDir, manifest, progressCallback = null) {
  * Install a tool from source directory
  */
 async function installTool(sourceDir, options = {}, progressCallback = null) {
-  const { skipDeps = false } = options;
+  const { skipDeps = false, skipHook = false } = options;
 
   // Step 1: Validate
   if (progressCallback) {
@@ -269,9 +330,10 @@ async function installTool(sourceDir, options = {}, progressCallback = null) {
       }
       return { success: false, error: `Dependency installation failed: ${depResult.error}` };
     }
+  }
 
-    // Run the tool's custom install hook (e.g. install a plugin into a
-    // target environment other than SONG's shared venv).
+  fs.rmSync(path.join(targetDir, RESOLVED_ENV_NAME), { force: true });
+  if (!skipHook) {
     const hookResult = await runInstallHook(targetDir, manifest, (update) => {
       if (progressCallback) progressCallback({ step: 'hook', ...update });
     });
@@ -281,6 +343,12 @@ async function installTool(sourceDir, options = {}, progressCallback = null) {
       }
       return { success: false, error: hookResult.error };
     }
+  }
+
+  const launchEnv = getToolLaunchEnv(targetDir, manifest);
+  if (!launchEnv.success) {
+    fs.rmSync(targetDir, { recursive: true, force: true });
+    return { success: false, error: launchEnv.error };
   }
 
   // Step 4: Register
@@ -319,6 +387,7 @@ async function installTool(sourceDir, options = {}, progressCallback = null) {
     status: 'idle',
     manifest,
     manifestPath: path.join(targetDir, MANIFEST_NAME),
+    env: launchEnv.env,
     launchCommand,
     workingDir: targetDir,
     // Auto-generate uiUrl for webview tools: http://127.0.0.1:{port}
@@ -491,12 +560,12 @@ async function unregisterToolMcpServers(toolId) {
  * auto-assign a free port → copy → install deps → register service + endpoint.
  *
  * @param {string} packagePath - Absolute path to the `.songtool` file
- * @param {Object} [options] - { skipDeps: boolean }
+ * @param {Object} [options] - { skipDeps?: boolean, skipHook?: boolean }
  * @param {Function} [progressCallback] - Progress callback
  * @returns {Promise<{success: boolean, toolId?: string, port?: number, error?: string}>}
  */
 async function installToolPackage(packagePath, options = {}, progressCallback = null) {
-  const { skipDeps = false } = options;
+  const { skipDeps = false, skipHook = false } = options;
 
   if (!packagePath || typeof packagePath !== 'string') {
     return { success: false, error: 'No package path provided' };
@@ -565,7 +634,10 @@ async function installToolPackage(packagePath, options = {}, progressCallback = 
         fs.rmSync(targetDir, { recursive: true, force: true });
         return { success: false, error: `Dependency installation failed: ${depResult.error}` };
       }
+    }
 
+    fs.rmSync(path.join(targetDir, RESOLVED_ENV_NAME), { force: true });
+    if (!skipHook) {
       const hookResult = await runInstallHook(targetDir, manifest, (update) => {
         if (progressCallback) progressCallback({ step: 'hook', ...update });
       });
@@ -573,6 +645,12 @@ async function installToolPackage(packagePath, options = {}, progressCallback = 
         fs.rmSync(targetDir, { recursive: true, force: true });
         return { success: false, error: hookResult.error };
       }
+    }
+
+    const launchEnv = getToolLaunchEnv(targetDir, manifest);
+    if (!launchEnv.success) {
+      fs.rmSync(targetDir, { recursive: true, force: true });
+      return { success: false, error: launchEnv.error };
     }
 
     if (progressCallback) {
@@ -602,6 +680,7 @@ async function installToolPackage(packagePath, options = {}, progressCallback = 
       status: 'idle',
       manifest,
       manifestPath: path.join(targetDir, MANIFEST_NAME),
+      env: launchEnv.env,
       launchCommand,
       workingDir: targetDir,
       uiUrl: manifest.uiUrl || (manifest.type === 'webview' && assignedPort ? `http://127.0.0.1:${assignedPort}` : null),
@@ -643,12 +722,12 @@ async function installToolPackage(packagePath, options = {}, progressCallback = 
  * already-installed tool.
  *
  * @param {string} sourceDir - Absolute path to a tool directory or `.songtool` package.
- * @param {Object} [options] - { skipDeps?: boolean, launch?: boolean }
+ * @param {Object} [options] - { skipDeps?: boolean, skipHook?: boolean, launch?: boolean }
  * @param {Function} [progressCallback] - Optional progress callback.
  * @returns {Promise<{success: boolean, toolId?: string, port?: number, relaunched?: boolean, error?: string}>}
  */
 async function updateTool(sourceDir, options = {}, progressCallback = null) {
-  const { skipDeps = false, launch = true } = options;
+  const { skipDeps = false, skipHook = false, launch = true } = options;
 
   // Resolve source: a directory, or a `.songtool` package that must be extracted.
   let resolvedSource = sourceDir;
@@ -714,6 +793,22 @@ async function updateTool(sourceDir, options = {}, progressCallback = null) {
       }
     }
 
+    fs.rmSync(path.join(targetDir, RESOLVED_ENV_NAME), { force: true });
+    if (!skipHook) {
+      if (progressCallback) progressCallback({ step: 'hook', message: 'Running tool install hook...' });
+      const hookResult = await runInstallHook(targetDir, manifest, (update) => {
+        if (progressCallback) progressCallback({ step: 'hook', ...update });
+      });
+      if (!hookResult.success) {
+        return { success: false, error: hookResult.error };
+      }
+    }
+
+    const launchEnv = getToolLaunchEnv(targetDir, manifest);
+    if (!launchEnv.success) {
+      return { success: false, error: launchEnv.error };
+    }
+
     // Refresh the service record (keep the port, update manifest + launch command).
     const entry = manifest.entry || 'app.py';
     const entryFile = path.join(targetDir, entry);
@@ -727,6 +822,7 @@ async function updateTool(sourceDir, options = {}, progressCallback = null) {
 
     svc.manifest = manifest;
     svc.manifestPath = path.join(targetDir, MANIFEST_NAME);
+    svc.env = launchEnv.env;
     svc.launchCommand = launchCommand;
     svc.workingDir = targetDir;
     svc.uiUrl = manifest.uiUrl || (manifest.type === 'webview' && svc.port ? `http://127.0.0.1:${svc.port}` : null);
@@ -875,6 +971,9 @@ module.exports = {
   updateTool,
   installDependencies,
   runInstallHook,
+  validateLaunchEnv,
+  readResolvedToolEnv,
+  getToolLaunchEnv,
   uninstallTool,
   registerIpcHandlers,
   getUserPluginsDir,
