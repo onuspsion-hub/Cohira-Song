@@ -252,6 +252,7 @@ module.exports = {
       /\/node_modules\/@openai\/codex(?:\/(?:.*)|-(?:darwin|linux|win32)-[^/]+(?:\/.*)?)?$/,
       ...(releaseSigningIdentity ? [/^\/(?:storage|src\/main\/logs)(?:\/|$)/, /\/\.env(?:\.[^/]+)?$/] : []),
       /\/\.cache$/,
+      /^\/build-resources\/installer-(?:background|banner)\.bmp$/,
       /\/.*\.md$/,
       /\/(test|__tests__|tests|powered-test|example|examples)\//,
       /\/(jest|jest\.config|eslint|\.eslintrc|\.gitignore|\.travis\.yml|\.npmignore|tsconfig)\.js.*/,
@@ -310,7 +311,11 @@ module.exports = {
         shortcutFolderName: 'Cohira',
         defaultInstallMode: 'perUser',
         ui: {
-          chooseDirectory: true
+          chooseDirectory: true,
+          images: {
+            background: path.join(__dirname, 'build-resources', 'installer-background.bmp'),
+            banner: path.join(__dirname, 'build-resources', 'installer-banner.bmp')
+          }
         },
         lightSwitches: ['-sice:ICE38', '-sice:ICE64'],
         features: {

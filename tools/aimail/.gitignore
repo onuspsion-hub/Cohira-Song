@@ -1,6 +1,0 @@
-# AIMail — local dev artifacts (never packaged)
-.venv-test/
-__pycache__/
-*.pyc
-*.pyo
-*.songtool

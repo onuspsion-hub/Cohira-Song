@@ -1,8 +1,0 @@
-# AI Web Browser Requirements
-# Stealth web browser for AI-driven content extraction
-
-playwright>=1.40.0
-fake-useragent>=1.4.0
-
-# Note: After installing, run:
-#   playwright install chromium
