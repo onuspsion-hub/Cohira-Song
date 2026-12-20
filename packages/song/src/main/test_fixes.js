@@ -1045,6 +1045,50 @@ function verifyToolLaunchEnvironment() {
   }
 }
 
+function verifyMcpCommandResolution() {
+  const { getCommandCandidates, resolveCommand } = require('./mcpManager');
+  const homedir = 'C:\\Users\\Ada';
+  const env = {
+    PATHEXT: '.EXE;.CMD',
+    LOCALAPPDATA: `${homedir}\\AppData\\Local`,
+    APPDATA: `${homedir}\\AppData\\Roaming`,
+    ChocolateyInstall: 'C:\\ProgramData\\chocolatey',
+  };
+  const localUv = `${homedir}\\.local\\bin\\uvx.exe`;
+  const candidates = getCommandCandidates('uvx', { platform: 'win32', homedir, env });
+  assert.ok(candidates.includes(localUv));
+  assert.ok(candidates.includes(`${env.LOCALAPPDATA}\\Microsoft\\WinGet\\Links\\uvx.exe`));
+
+  assert.strictEqual(
+    resolveCommand('uvx', {
+      platform: 'win32',
+      homedir,
+      env,
+      exists: candidate => candidate === localUv,
+      spawn: () => assert.fail('where.exe should not run after a direct match'),
+    }),
+    localUv
+  );
+
+  let locator = null;
+  assert.strictEqual(
+    resolveCommand('uvx', {
+      platform: 'win32',
+      homedir,
+      env,
+      exists: () => false,
+      spawn: (command, args) => {
+        locator = command;
+        assert.deepStrictEqual(args, ['uvx']);
+        return { status: 0, stdout: 'C:\\Python\\Scripts\\uvx.exe\r\nC:\\Other\\uvx.exe\r\n' };
+      },
+    }),
+    'C:\\Python\\Scripts\\uvx.exe'
+  );
+  assert.strictEqual(locator, 'where.exe');
+  assert.strictEqual(resolveCommand(localUv, { platform: 'win32', exists: () => false }), localUv);
+}
+
 function verifyBundledPython() {
   if (process.platform !== 'win32' || process.arch !== 'x64') return;
   const bundled = path.join(__dirname, '..', '..', 'bundled-tools', 'python', 'win32-x64', 'python.exe');
@@ -1287,7 +1331,7 @@ function verifyTurnIndexMigration() {
   }
 }
 
-verifyArchiveLookup().then(verifyPreparationAbort).then(verifyToolLoopAbort).then(verifyFileToolsWithInMemoryWorkspace).then(verifyFrozenToolResult).then(verifyStableProviderRequests).then(verifyTurnContextPrefix).then(verifyTurnContextPersistence).then(verifyTurnIndexMigration).then(verifyExplicitWebTools).then(verifyWebSearchResponses).then(verifyToolLaunchEnvironment).then(verifyVenvPreservation).then(verifyBundledPython).then(verifyCorruptSecretPreservation).then(verifySecureCredentialWrites).then(verifyWindowsInferencePaths).then(() => {
+verifyArchiveLookup().then(verifyPreparationAbort).then(verifyToolLoopAbort).then(verifyFileToolsWithInMemoryWorkspace).then(verifyFrozenToolResult).then(verifyStableProviderRequests).then(verifyTurnContextPrefix).then(verifyTurnContextPersistence).then(verifyTurnIndexMigration).then(verifyExplicitWebTools).then(verifyWebSearchResponses).then(verifyToolLaunchEnvironment).then(verifyMcpCommandResolution).then(verifyVenvPreservation).then(verifyBundledPython).then(verifyCorruptSecretPreservation).then(verifySecureCredentialWrites).then(verifyWindowsInferencePaths).then(() => {
   console.log('✓ Fix 17: archived context is available in bounded pages');
   console.log('✓ Fix 18: stopping during routing or context preparation cancels the turn');
   console.log('✓ Fix 19: stopping prevents additional tool calls');

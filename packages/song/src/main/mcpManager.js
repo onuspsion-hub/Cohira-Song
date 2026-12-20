@@ -37,38 +37,72 @@ const { StreamableHTTPClientTransport } = require('@modelcontextprotocol/sdk/cli
  * @param {string} command - The command to resolve.
  * @returns {string} The resolved command (absolute path if found, else the input).
  */
-function resolveCommand(command) {
+function getCommandCandidates(command, options = {}) {
+  const platform = options.platform || process.platform;
+  const homedir = options.homedir || os.homedir();
+  const env = options.env || process.env;
+
+  if (platform === 'win32') {
+    const pathApi = path.win32;
+    const pathext = (env.PATHEXT || '.COM;.EXE;.BAT;.CMD')
+      .split(';')
+      .filter(Boolean)
+      .map(extension => extension.toLowerCase());
+    const names = [command, ...pathext.map(extension => `${command}${extension}`)];
+    const directories = [
+      pathApi.join(homedir, '.local', 'bin'),
+      pathApi.join(homedir, '.cargo', 'bin'),
+      pathApi.join(homedir, 'bin'),
+    ];
+
+    for (const directory of [
+      env.LOCALAPPDATA && pathApi.join(env.LOCALAPPDATA, 'Microsoft', 'WinGet', 'Links'),
+      env.LOCALAPPDATA && pathApi.join(env.LOCALAPPDATA, 'Programs', 'uv'),
+      env.APPDATA && pathApi.join(env.APPDATA, 'Python', 'Scripts'),
+      env.ChocolateyInstall && pathApi.join(env.ChocolateyInstall, 'bin'),
+      pathApi.join('C:\\ProgramData', 'chocolatey', 'bin'),
+    ]) {
+      if (directory) directories.push(directory);
+    }
+
+    return [...new Set(directories.flatMap(directory => names.map(name => pathApi.join(directory, name))))];
+  }
+
+  return [
+    path.join(homedir, '.local', 'bin', command),
+    path.join(homedir, '.cargo', 'bin', command),
+    path.join(homedir, 'bin', command),
+    `/usr/local/bin/${command}`,
+    `/opt/homebrew/bin/${command}`,
+  ];
+}
+
+function resolveCommand(command, options = {}) {
   if (!command || typeof command !== 'string') return command;
   // Already absolute, or contains a path separator — leave it alone.
-  if (path.isAbsolute(command) || command.includes('/') || command.includes('\\')) {
+  if (path.isAbsolute(command) || path.win32.isAbsolute(command) || command.includes('/') || command.includes('\\')) {
     return command;
   }
 
-  const { spawnSync } = require('child_process');
-  const candidates = [
-    // Well-known user-level locations (not on GUI PATH).
-    path.join(os.homedir(), '.local', 'bin', command),
-    path.join(os.homedir(), '.cargo', 'bin', command),
-    path.join(os.homedir(), 'bin', command),
-    '/usr/local/bin/' + command,
-    '/opt/homebrew/bin/' + command,
-  ];
+  const platform = options.platform || process.platform;
+  const exists = options.exists || (candidate => fs.existsSync(candidate));
+  const spawn = options.spawn || require('child_process').spawnSync;
 
-  for (const candidate of candidates) {
+  for (const candidate of getCommandCandidates(command, options)) {
     try {
-      if (fs.existsSync(candidate)) {
+      if (exists(candidate)) {
         logger.debug({ command, resolved: candidate }, '[McpManager] Resolved command to absolute path');
         return candidate;
       }
     } catch (_) {}
   }
 
-  // Fall back to `which` (uses the current process PATH).
+  const locator = platform === 'win32' ? 'where.exe' : 'which';
   try {
-    const which = spawnSync('which', [command], { encoding: 'utf8' });
-    if (which.status === 0 && which.stdout && which.stdout.trim()) {
-      const resolved = which.stdout.trim().split('\n')[0];
-      logger.debug({ command, resolved }, '[McpManager] Resolved command via which');
+    const result = spawn(locator, [command], { encoding: 'utf8', windowsHide: true });
+    if (result.status === 0 && result.stdout && result.stdout.trim()) {
+      const resolved = result.stdout.trim().split(/\r?\n/)[0].trim();
+      logger.debug({ command, resolved, locator }, '[McpManager] Resolved command via PATH lookup');
       return resolved;
     }
   } catch (_) {}
@@ -714,5 +748,7 @@ class McpManager extends EventEmitter {
 
 // Singleton instance
 const mcpManager = new McpManager();
+mcpManager.resolveCommand = resolveCommand;
+mcpManager.getCommandCandidates = getCommandCandidates;
 
 module.exports = mcpManager;

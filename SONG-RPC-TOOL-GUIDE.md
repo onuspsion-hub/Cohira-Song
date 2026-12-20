@@ -405,6 +405,11 @@ Each entry uses the same shape as a user-configured MCP server:
 | `token` | No | Optional bearer token. |
 | `autoConnect` | No | Defaults to `false` for tool-declared servers. |
 
+For stdio servers, `command` may be a bare executable name such as `uvx`.
+SONG resolves it against common user-level install locations plus the current
+process `PATH` (`where.exe` on Windows, `which` elsewhere). Explicit commands
+that contain an absolute path or path separator are used unchanged.
+
 **How it works:**
 
 1. On install, SONG registers each declared server with its MCP manager

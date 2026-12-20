@@ -2,6 +2,7 @@ packages:
   - packages/*
 
 allowBuilds:
+  '@bitdisaster/exe-icon-extractor': false
   '@vscode/sqlite3': true
   electron: true
   esbuild: true
