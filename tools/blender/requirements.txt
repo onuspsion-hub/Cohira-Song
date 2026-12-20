@@ -1,0 +1,9 @@
+# Blender SONG Tool — Python Dependencies
+#
+# This tool runs INSIDE Blender's Python environment (which already has bpy).
+# The launcher (app.py) uses only the Python standard library.
+# No external pip packages are required.
+#
+# If you extend blender_methods.py with external libraries,
+# add them here and install them into Blender's Python:
+#   /path/to/blender/python/bin/python3 -m pip install -r requirements.txt

@@ -1,0 +1,52 @@
+# Blender Extension Manifest for SONG JSON-RPC Bridge
+# Compatible with Blender 4.2+ extension system
+# Build with: blender --command extension build
+
+schema_version = "1.0.0"
+
+id = "song_jsonrpc_bridge"
+version = "3.0.0"
+name = "SONG JSON-RPC Bridge"
+tagline = "AI control bridge for SONG — JSON-RPC 2.0 over HTTP"
+maintainer = "SONG Tools"
+type = "add-on"
+
+blender_version_min = "4.2.0"
+
+license = [
+  "SPDX:MIT",
+]
+
+# Permissions required by the addon
+[permissions]
+network = "Required to run the JSON-RPC HTTP server for SONG communication"
+files = "Open/save .blend and import/export meshes"
+
+# Build settings — include only the files needed inside Blender
+[build]
+paths = [
+  "__init__.py",
+  "blender_methods.py",
+  "blender_http_server.py",
+  "methods/animation.py",
+  "methods/collections.py",
+  "methods/_common.py",
+  "methods/core.py",
+  "methods/curves.py",
+  "methods/__init__.py",
+  "methods/io.py",
+  "methods/modifiers.py",
+  "methods/particles.py",
+  "methods/physics.py",
+  "methods/properties.py",
+  "methods/render.py",
+  "methods/rigging.py",
+  "methods/scene.py",
+  "methods/sculpt.py",
+  "methods/shape_keys.py",
+  "methods/uv.py",
+  "methods/vertex_color.py",
+  "methods/viewport.py",
+  "methods/window.py",
+  "methods/world.py",
+]
