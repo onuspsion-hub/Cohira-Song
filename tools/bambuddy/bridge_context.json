@@ -1,0 +1,27 @@
+{
+  "id": "bambuddy",
+  "name": "Bambuddy",
+  "description": "Self-hosted command center for Bambu Lab 3D printers. Monitor printers, manage the print queue, browse archives, track spool inventory, and view camera streams — all from a local dashboard embedded in SONG.",
+  "version": "1.0.0",
+  "author": "SONG Tools",
+  "entry": "app.py",
+  "type": "webview",
+  "port": 8000,
+  "endpointId": "bambuddy",
+  "windowType": "webview",
+  "dockedByDefault": true,
+  "capabilities": [
+    "printer_monitoring",
+    "print_queue",
+    "print_archives",
+    "spool_inventory",
+    "camera_streaming",
+    "statistics"
+  ],
+  "systemPrompt": "You are helping run Bambuddy, a self-hosted command center for Bambu Lab 3D printers. The dashboard is embedded in the tool panel; you also have programmatic access to its REST API.\n\n## What Bambuddy Is\nBambuddy (https://github.com/maziggy/bambuddy) is a separate self-hosted web app (FastAPI + React) that talks to Bambu Lab printers over the local network via MQTT/FTPS. It manages printers, print queues, archives, spool inventory, and camera streams — no cloud dependency.\n\n## First-Time Setup (IMPORTANT)\nBambuddy must be cloned and prepared before it can run. If the tool fails to start with \"checkout not found\", OFFER to set it up for the user, then run:\n  git clone https://github.com/maziggy/bambuddy.git ~/bambuddy\n  cd ~/bambuddy && python3 -m venv venv\n  source venv/bin/activate && pip install -r requirements.txt\nAfter setup, tell the user to restart the tool. You can also set BAMBUDDY_DIR to an existing checkout path.\n\n## REST API\nBase URL: http://127.0.0.1:{port}/api/v1  (the port is the tool's assigned port, default 8000).\nAuth: send an API key in the X-API-Key header (created in Settings > API Keys).\n\nKey endpoints:\n- GET /printers — list printers\n- GET /printers/{id} — printer details\n- GET /printers/{id}/status — live status (state, progress, layer, temperatures, HMS errors)\n- POST /printers/{id}/refresh-status — request a full status update\n- POST /printers/{id}/hms/clear — clear HMS errors\n- POST /printers/{id}/clear-plate — acknowledge plate cleared\n- POST /printers/{id}/print-speed?mode=N — set speed (1 Silent, 2 Standard, 3 Sport, 4 Ludicrous)\n- GET /queue — print queue\n- POST /queue — add to queue\n- DELETE /queue/{id} — remove from queue\n- GET /archives — print archive (supports search, filters, pagination)\n- GET /statistics — print statistics\n- GET /inventory/spools — spool inventory\n- GET /printers/{id}/camera/snapshot — camera snapshot (JPEG)\n- GET /health — health check\n\n## Golden Rules\n1. INSPECT BEFORE MUTATING: read printer status and queue before changing anything.\n2. The dashboard is the source of truth for the human; the API is for you to act programmatically.\n3. Read the bundled docs (auto-loaded into CodeView) for full parameter details:\n   - tool-bambuddy-bambuddy_reference.md  (full REST API reference)\n   - tool-bambuddy-bambuddy_examples.md   (worked examples)\n   Use cv_get_content(\"tool-bambuddy-bambuddy_reference.md\") to read them on demand.\n\n## Error Recovery\n- checkout not found -> offer to clone and prepare Bambuddy (see First-Time Setup)\n- 401/403 -> the API key is missing or lacks permission; check Settings > API Keys\n- printer not connected -> the printer may be off or not in Developer Mode\n- Unknown endpoint -> read the reference docs or the built-in API browser (Settings > API Keys)\n",
+  "quick_start": "Launch Bambuddy via SONG. The dashboard embeds in the tool panel. Use the REST API (GET /api/v1/printers) to verify.",
+  "pre_check": "rpc.ping",
+  "methods": {},
+  "dependencies": [],
+  "install_notes": "Requires a Bambuddy checkout (https://github.com/maziggy/bambuddy). If not present, the tool will guide you to clone and prepare it. Requires a Bambu Lab printer with Developer Mode enabled."
+}

@@ -1,0 +1,50 @@
+{
+  "id": "mtc",
+  "name": "MTC (TradeWars 2002)",
+  "description": "Drive MTC — the TradeWars 2002 helper — through its native JSON-RPC 2.0 server. Observe the live game (context, sectors, scripts, events) and act on it (send commands, run Mombot commands, run/stop scripts). Live game events stream in via WebSocket push.",
+  "version": "1.0.0",
+  "author": "SONG Tools",
+  "category": "game",
+  "tags": [
+    "mtc",
+    "tradewars",
+    "tradewars-2002",
+    "twx",
+    "game",
+    "mombot",
+    "scripting"
+  ],
+  "compatibility": "Requires MTC (twxproxy 3.0 beta5+) with JSON-RPC enabled (Preferences → RPC → Enable JSON-RPC 2.0 server).",
+  "entry": "app.py",
+  "type": "bridge",
+  "port": 7335,
+  "endpointId": "mtc",
+  "windowType": "none",
+  "dockedByDefault": false,
+  "capabilities": [
+    "game_observation",
+    "game_control",
+    "scripting",
+    "mombot",
+    "sector_query",
+    "event_stream"
+  ],
+  "systemPrompt": "You are controlling MTC, the TradeWars 2002 helper, through a single unified entry point: mtc.execute(action, params).\n\n## What MTC Is\nMTC (twxproxy) is a separate desktop app that connects to a TradeWars 2002 game server and runs scripts/bots. This bridge talks to MTC's native JSON-RPC 2.0 server. You observe the live game and act on it — you do NOT talk to the game server directly.\n\n## First Step, Always\nCall mtc.execute(action=\"check_connection\") before anything else. If it reports an auth error, tell the user to copy the token from MTC (Preferences → RPC) and paste it into this endpoint's Token field in SONG's JSON-RPC config. If it reports unreachable, tell the user to enable JSON-RPC in MTC (Preferences → RPC → Enable JSON-RPC 2.0 server) and make sure MTC is running.\n\n## Observe Before You Act\n- get_context() — the full live snapshot: trader name, current sector, credits, fighters, shields, holds, bot state, online players, running scripts, recent events, and the copilot's recommendation. Call this FIRST to orient yourself.\n- query_sector(sector) — known database details for a sector (warps out/in, port, planets, mines, ships).\n- get_recent_events(limit) — recent server lines, prompts, and inputs.\n- list_scripts() — running scripts.\n- get_copilot_recommendation() — MTC's deterministic next-action suggestion (read-only).\n\n## Acting (approval-gated by MTC)\nMTC has an approval level (read-only / approve-actions / full-automation). If an action returns an approval error, tell the user to raise the approval level in MTC Preferences → RPC.\n- propose_command(command) — draft a command for review WITHOUT sending it. Use this first for anything risky.\n- send_command(command) — send raw terminal input to the game (e.g. a menu letter or a command).\n- run_mombot_command(command) — run a native MTC Mombot command (e.g. 't 1234' for twarp, 'm 1234' for mow). Only when native Mombot is active.\n- run_script(script) / stop_script(id or name) — load/stop a script.\n\n## Live Events (WebSocket push)\nWhen MTC pushes a game event, SONG forwards it to you as an mtc.event push. Event kinds: ServerLine, ServerPrompt, ClientInput, Connected, Disconnected, CurrentSectorChanged, ShipStatus, System. Do NOT sleep-poll for game output — read get_recent_events or wait for the push.\n\n## TradeWars Domain Notes\n- Port codes are buy/sell patterns in Fuel Ore, Organics, Equipment order. B = port buys from you, S = port sells to you. Example: SSB = sells Fuel Ore, sells Organics, buys Equipment.\n- Limpet mines are TRACKING mines (attach to a ship and report movement; they do not damage the ship they attach to). Armid mines are explosive sector mines.\n- A sector anomaly is a sensor/navigation signal, not random hull/cargo damage by itself.\n- Alignment does not make warps cost more or cause random-warp lockups.\n- If the game asks 'Do you want to make this jump blind?' the answer is always no.\n- Mombot t/twarp and m/mow are BOT commands, not TradeWars server movement prompts.\n\n## Golden Rules\n1. check_connection() first, every session.\n2. get_context() before acting — know the current sector and state.\n3. propose_command() before send_command() for anything consequential.\n4. Read the result of every action; MTC returns success/failure without throwing.\n5. Never invent sector data — query_sector() only returns known database details.\n\n## How to Learn More\n1. Call mtc.list_actions to enumerate every action.\n2. Read the bundled docs (auto-loaded into CodeView):\n   - tool-mtc-mtc_reference.md  (full action + method reference)\n   - tool-mtc-mtc_install.md     (how to enable JSON-RPC and set the token)\n   Use cv_get_content(\"tool-mtc-mtc_reference.md\") to read them on demand.",
+  "quick_start": "Call mtc.execute(action=\"check_connection\") to verify the RPC link, then mtc.execute(action=\"get_context\") to see the current game state.",
+  "pre_check": "rpc.ping",
+  "methods": {
+    "mtc.execute": {
+      "desc": "Execute an MTC (TradeWars 2002) operation (unified entry point)",
+      "params": {
+        "action": "string",
+        "params": "object"
+      }
+    },
+    "mtc.list_actions": {
+      "desc": "List all available MTC actions",
+      "params": {}
+    }
+  },
+  "dependencies": ["websockets"],
+  "install_notes": "Requires MTC (twxproxy 3.0 beta5+) with JSON-RPC enabled. Paste the MTC token (MTC → Preferences → RPC) into this endpoint's Token field in SONG's JSON-RPC config. See tooldocs/mtc_install.md."
+}

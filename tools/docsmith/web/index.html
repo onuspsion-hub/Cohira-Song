@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DocSmith</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <span class="brand">DocSmith</span>
+      <span id="doc-title" class="doc-title"></span>
+      <div class="topbar-actions">
+        <select id="format-select" class="select" title="Output format">
+          <option value="html">HTML</option>
+          <option value="docx">DOCX</option>
+          <option value="md">Markdown</option>
+        </select>
+        <button id="btn-preview" class="btn" title="Show the rendered document">Preview</button>
+        <button id="btn-edit" class="btn primary" title="Edit the source">Edit</button>
+        <button id="btn-save" class="btn primary hidden" title="Save and re-render">Save</button>
+        <span id="status" class="status"></span>
+      </div>
+    </header>
+
+    <main class="panes">
+      <aside class="pane pane-list">
+        <div class="pane-head">
+          <span>Documents</span>
+          <button id="btn-refresh" class="icon-btn" title="Refresh">⟳</button>
+        </div>
+        <ul id="doc-list" class="list"></ul>
+        <div id="list-empty" class="empty">No documents yet. Ask the AI to write one.</div>
+      </aside>
+
+      <section class="pane pane-main">
+        <div id="main-empty" class="empty">
+          Select a document to view it.
+        </div>
+
+        <div id="preview-pane" class="preview-wrap hidden">
+          <iframe id="preview-frame" class="preview-frame" title="Document preview"></iframe>
+        </div>
+
+        <div id="edit-pane" class="edit-wrap hidden">
+          <div class="edit-fields">
+            <label class="field">
+              <span>Title</span>
+              <input id="edit-title" class="input" type="text">
+            </label>
+            <label class="field">
+              <span>Author</span>
+              <input id="edit-author" class="input" type="text">
+            </label>
+            <label class="field">
+              <span>Date</span>
+              <input id="edit-date" class="input" type="text" placeholder="YYYY-MM-DD">
+            </label>
+          </div>
+          <div id="sections" class="sections"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

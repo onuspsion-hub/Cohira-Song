@@ -1,0 +1,36 @@
+{
+  "id": "hope-replay",
+  "name": "HOPE Replay Buffer",
+  "version": "1.0.0",
+  "description": "Logs SONG conversation turns for HOPE's nested learning system. Computes semantic correction deltas and maintains a replay buffer for dream training.",
+  "author": "SONG/HOPE Team",
+  "entry": "app.py",
+  "type": "webview",
+  "port": 7337,
+  "uiUrl": "http://127.0.0.1:7337",
+  "endpointId": "hope-replay",
+  "windowType": "webview",
+  "capabilities": [
+    "logging",
+    "learning",
+    "replay"
+  ],
+  "systemPrompt": "You control the HOPE Replay Buffer via hope_replay.execute(action, params).\n\nCall hope_replay.list_actions to see available operations.\n\nThe replay buffer logs SONG conversation turns with semantic correction deltas (using Ollama's qwen3-embedding model) for HOPE's nested learning system. High-delta turns (where the model's initial answer differed significantly from the final answer) are prioritized for dream training.\n\nKey actions:\n- log_turn: Log a conversation turn with correction delta computation\n- get_high_signal: Retrieve high-signal turns for dream training\n- get_stats: Get replay buffer statistics\n- get_recent: Get recent logged turns\n- dream: Trigger a dream training cycle (runs in background)\n- dream_status: Check dream training progress\n- chat: Generate a response from the HOPE model (Qwen3.5-2B + fast memory)\n- shadow: Sidecar shadow mode \u2014 generate HOPE's silent answer, compare to the expert's, and log the correction delta\n\nThe replay buffer uses automatic log tiering: verbatim for high-signal turns (correction_delta > 0.3, novel topics, tools consulted), summarized for low-signal turns.",
+  "quick_start": "Use hope_replay.execute(action=\"log_turn\", params={...}) to log a turn.",
+  "pre_check": "rpc.ping",
+  "methods": {
+    "hope_replay.execute": {
+      "desc": "Unified entry point for HOPE replay buffer operations",
+      "params": {
+        "action": "string",
+        "params": "object"
+      }
+    },
+    "hope_replay.list_actions": {
+      "desc": "List all available actions",
+      "params": {}
+    }
+  },
+  "dependencies": [],
+  "install_notes": "Requires Ollama running with qwen3-embedding:latest model for semantic delta computation."
+}

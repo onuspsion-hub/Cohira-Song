@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "spyder-song-bridge"
+version = "1.0.0"
+description = "SONG JSON-RPC bridge plugin for Spyder — lets AI drive the editor, IPython console, variable explorer, debugger, and profiler."
+requires-python = ">=3.9"
+dependencies = []
+
+[project.entry-points."spyder.plugins"]
+song_bridge = "spyder_song_bridge:SongBridge"
+
+[tool.setuptools]
+packages = ["spyder_song_bridge"]
+
+[tool.setuptools.package-dir]
+spyder_song_bridge = "."

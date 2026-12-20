@@ -1,0 +1,16 @@
+# AIMail — requirements
+#
+# AIMail is a Song external tool (JSON-RPC 2.0 over HTTP + WebSocket) that is a
+# shared email client for both the AI and the user. It relies on the Python
+# standard library for IMAP/SMTP/MIME (imaplib, smtplib, email) and only needs a
+# few small third-party packages.
+
+# OS-keychain credential storage (never store passwords in plaintext).
+keyring>=24.0.0
+
+# HTML sanitization for safely rendering untrusted message bodies in the UI.
+bleach>=6.1.0
+
+# WebSocket push (new mail, pending sends, sync progress) on the same port as
+# the JSON-RPC HTTP server.
+websockets>=12.0

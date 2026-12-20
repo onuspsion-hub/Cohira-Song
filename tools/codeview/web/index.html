@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CodeView</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app">
+    <!-- Vertical bar: list of open workspaces -->
+    <aside id="bar" class="bar">
+      <div class="bar-head">Files</div>
+      <ul id="bar-list" class="bar-list"></ul>
+    </aside>
+
+    <!-- Tabs + content -->
+    <main class="main">
+      <div id="tabs" class="tabs"></div>
+      <pre id="content" class="content">Select a file to view it.</pre>
+    </main>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

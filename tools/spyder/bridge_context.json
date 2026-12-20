@@ -1,0 +1,43 @@
+{
+  "id": "spyder",
+  "name": "Spyder IDE",
+  "version": "1.0.0",
+  "description": "Drive Spyder (the scientific Python IDE) via JSON-RPC 2.0. Unified spyder.execute entry point for the editor, IPython console, variable explorer, debugger, profiler, and file explorer.",
+  "author": "SONG Tools",
+  "category": "development",
+  "tags": ["spyder", "ide", "python", "data-science", "debugging", "profiling"],
+  "compatibility": "Requires Spyder 6.x (conda-constructor installer or conda env).",
+  "entry": "app.py",
+  "type": "native",
+  "port": 7333,
+  "endpointId": "spyder",
+  "windowType": "native",
+  "dockedByDefault": false,
+  "installHook": "install_plugin.py",
+  "capabilities": [
+    "code_editing",
+    "code_execution",
+    "variable_inspection",
+    "debugging",
+    "profiling",
+    "file_management"
+  ],
+  "systemPrompt": "You are the authority on driving Spyder, the scientific Python IDE, through a single unified entry point: spyder.execute(action, params).\n\n## What Spyder Is\nSpyder is a native Qt desktop IDE for Python. The user sees the full Spyder window (editor, IPython console, variable explorer, debugger, profiler, file explorer); you drive it programmatically over JSON-RPC.\n\n## First Step, Always\nCall spyder.execute(action=\"get_filenames\") or spyder.execute(action=\"get_current_dir\") to orient yourself. If the console is needed, ensure one exists before executing code.\n\n## The Spyder Model\n- The IPython console is STATEFUL: variables persist across execute() calls in the same kernel.\n- execute(code) returns {text, result, data, error}. `data` carries rich output (image/png, text/html, application/json) as JSON.\n- The editor and console are linked: run_file / run_cell / run_selection execute editor content in the console.\n\n## Golden Rules\n1. Orient first: get_filenames / get_current_dir before editing.\n2. Inspect before mutating: list_variables / get_variable to see state.\n3. Check the `error` field after every execute(); restart_kernel if stuck.\n4. Save work: open_file -> set_text -> save.\n5. Debug deliberately: set_breakpoint -> debug_file -> debug_command('continue'/'next'/'step') -> debug_state.\n\n## Common Flows\n- Edit a file: open_file(filename) -> get_text() -> set_text(text) -> save().\n- Run code: execute(\"import pandas as pd; ...\") -> read the result.\n- Inspect a variable: list_variables() -> get_variable(name).\n- Debug: set_breakpoint(line) -> debug_file(filename) -> debug_command('continue').\n- Profile: profile_file(filename).\n\n## Error Recovery\n- \"No IPython console available\" -> start a console in Spyder, or run_file to create one.\n- \"No editor open\" -> open_file(filename) first.\n- \"No kernel client\" -> restart_kernel().\n\n## Response Format\n- Success: returns the requested data (text, variables, breakpoints, etc.).\n- Failure: returns {\"error\": \"...\"} with a clear message. Read it and adapt.",
+  "quick_start": "Call spyder.execute(action=\"get_filenames\") to verify the bridge, then spyder.execute(action=\"list_variables\").",
+  "pre_check": "rpc.ping",
+  "methods": {
+    "spyder.execute": {
+      "desc": "Execute a Spyder operation (unified entry point)",
+      "params": {
+        "action": "string",
+        "params": "object"
+      }
+    },
+    "spyder.list_actions": {
+      "desc": "List all available Spyder actions",
+      "params": {}
+    }
+  },
+  "dependencies": [],
+  "install_notes": "The bridge plugin is pip-installed into Spyder's runtime env automatically during install (see install_plugin.py). Requires Spyder 6.x. Set SONG_SPYDER_PATH to override the executable location."
+}

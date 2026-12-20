@@ -1,0 +1,35 @@
+{
+  "id": "codeview",
+  "name": "CodeView",
+  "version": "1.0.0",
+  "description": "Read-only viewer for Song's CodeView workspaces. Shows every file the AI has open in a vertical bar with tabs.",
+  "author": "SONG Tools",
+  "category": "development",
+  "tags": ["codeview", "editor", "viewer", "files"],
+  "compatibility": "Requires Song (the orchestrator HTTP server on port 9000).",
+  "entry": "app.py",
+  "type": "webview",
+  "port": 7342,
+  "endpointId": "codeview",
+  "windowType": "webview",
+  "dockedByDefault": true,
+  "uiUrl": "http://127.0.0.1:7342/",
+  "capabilities": [
+    "code_viewer",
+    "file_viewer"
+  ],
+  "systemPrompt": "You are viewing Song's CodeView workspaces through a read-only viewer. This tool shows the files you (the AI) have open via the cv_* tools, in a vertical bar with tabs. It is a passive viewer — you do not call it; it reflects your CodeView state automatically. Continue using cv_open / cv_get_content / cv_write_file etc. as normal; the viewer updates live.",
+  "quick_start": "Open a file with cv_open and it will appear in the CodeView viewer automatically.",
+  "pre_check": "rpc.ping",
+  "methods": {
+    "codeview.execute": {
+      "desc": "Unified entry point (no-op — this is a passive viewer)",
+      "params": {
+        "action": "string",
+        "params": "object"
+      }
+    }
+  },
+  "dependencies": ["websockets"],
+  "install_notes": "Requires Song running (orchestrator on port 9000). No user configuration needed."
+}

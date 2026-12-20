@@ -1,0 +1,10 @@
+# Bambuddy Bridge dependencies
+#
+# NOTE: This tool is a launcher for the Bambuddy self-hosted app
+# (https://github.com/maziggy/bambuddy). The launcher itself uses only the
+# Python standard library (subprocess, urllib, http).
+#
+# Bambuddy's own dependencies are installed separately, inside its own venv:
+#   git clone https://github.com/maziggy/bambuddy.git ~/bambuddy
+#   cd ~/bambuddy && python3 -m venv venv
+#   source venv/bin/activate && pip install -r requirements.txt

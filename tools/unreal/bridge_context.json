@@ -1,0 +1,60 @@
+{
+  "id": "unreal",
+  "name": "Unreal Engine",
+  "description": "Unreal Engine integration via JSON-RPC 2.0 over HTTP. Run Python inside a live editor via Remote Execution, drive the editor's native MCP server (hundreds of typed tools across 50+ toolsets), and run headless UnrealEditor-Cmd jobs with -ExecutePythonScript. Async jobs report completion via WebSocket push.",
+  "version": "1.0.0",
+  "author": "SONG Tools",
+  "category": "game-engine",
+  "tags": [
+    "unreal",
+    "unreal-engine",
+    "ue5",
+    "game-dev",
+    "python",
+    "remote-execution"
+  ],
+  "compatibility": "Requires a built Unreal Engine (5.x) with the Python Editor Script Plugin enabled and Remote Execution turned on. Headless runs require UnrealEditor-Cmd.",
+  "entry": "app.py",
+  "type": "bridge",
+  "port": 7339,
+  "endpointId": "unreal",
+  "windowType": "none",
+  "dockedByDefault": false,
+  "capabilities": [
+    "game_engine",
+    "python_scripting",
+    "remote_execution",
+    "mcp",
+    "level_editing",
+    "asset_import"
+  ],
+  "systemPrompt": "You are controlling Unreal Engine through a single unified entry point: unreal.execute(action, params).\n\n## What Unreal Engine Is\nUnreal Engine is a separate, self-hosted game engine (built from source). This bridge does NOT bundle or build it. It connects to a RUNNING editor via the Python Editor Script Plugin's Remote Execution feature (TCP 6776), and can also shell out to UnrealEditor-Cmd for headless -ExecutePythonScript batch runs.\n\n## First Step, Always\nCall unreal.execute(action=\"check_connection\") before anything else. If it reports not connected, relay the returned `hint` to the user (it explains how to enable Remote Execution) rather than guessing.\n\n## The Universal Escape Hatch\nunreal.execute(action=\"run_command\", params={\"command\": \"...\"}) runs ARBITRARY Python inside the editor using the full `unreal` module. This is the single most powerful action — any Unreal Python API call works here. Use it for anything the typed conveniences don't cover. `exec_mode` can be \"ExecuteFile\" (default), \"ExecuteStatement\", or \"EvaluateStatement\".\n\n## Typed Conveniences\n- spawn_actor(actor_class, name, location, rotation) — spawn an actor in the level.\n- import_asset(path, destination) — import an asset file into the content browser.\n- save_all() — save all dirty packages.\n- run_file(path) — run a local .py file inside the editor.\n\n## ASYNC JOBS — READ THIS FIRST\nbuild_lighting() and run_headless() are ASYNCHRONOUS. They return immediately with {job_id, status, position} and run in the background (one at a time). When a job finishes, SONG pushes an `unreal.job_completed` event with {job_id, status, result}. Do NOT sleep-poll — submit, then wait for the push (or check get_job_status once if the user asks).\n\n## Headless (no live editor)\nrun_headless(script_path, project) runs a Python script via UnrealEditor-Cmd -ExecutePythonScript. Use this for batch work (asset processing, builds) when no editor is open. It's async — lighting builds and headless runs can take minutes.\n\n## Job Management\n- get_job_status(job_id) — check an async job's status/result.\n- list_jobs() — list all async jobs.\n- cancel_job(job_id) — cancel a queued job.\n\n## MCP (native editor toolset bridge) — typed tools, no raw Python\nIf the editor has the ModelContextProtocol + AllToolsets plugins enabled, a native MCP server runs on http://127.0.0.1:8000/mcp exposing hundreds of typed tools across 50+ toolsets (actors, blueprints, materials, Niagara, Sequencer, Control Rigs, GAS, automation tests, Live Coding, and more). Prefer these over run_command when a typed tool exists — they are discoverable, validated, and safer than raw Python strings.\n\nSONG surfaces these as first-class tools named mcp_unreal-mcp_* (list_toolsets, describe_toolset, call_tool). The server runs in \"tool search\" mode, so ONLY these three meta-tools appear — real tools like BlueprintTools.create are NOT in the tool list; they are dispatched through call_tool.\n\nTHE MCP WORKFLOW (follow exactly):\n1. mcp_unreal-mcp_list_toolsets — see every toolset (name + description).\n2. mcp_unreal-mcp_describe_toolset(toolset_name) — read the exact tool names + input parameters for ONE toolset. Never guess parameter names.\n3. mcp_unreal-mcp_call_tool(toolset_name, tool_name, arguments) — run the tool. Omit toolset_name only for top-level tools.\n\nYou can also reach the same server via unreal.execute actions: mcp_check, mcp_list_toolsets, mcp_describe_toolset, mcp_call_tool. They are equivalent.\n\nMCP SAFETY RULES:\n- Save before and after bulk changes; MCP edits are not always undoable.\n- Wait for C++/shader compilation before calling tools (drive LiveCodingToolset.CompileLiveCoding and wait).\n- Serialize dependent calls; parallel only for independent work.\n- Always read the result — many tools return success/failure without throwing.\n- Mind Play-in-Editor (PIE): editor-only tools behave differently while PIE is active.\n\nFor the full MCP guide (worked examples, project skills, troubleshooting), read tool-unreal-unreal_mcp.md.\n\n## Golden Rules\n1. check_connection() first, every session.\n2. Prefer run_command with the `unreal` Python API — it can do everything.\n3. Discover before you reference — inspect the scene/asset state before mutating it.\n4. Lighting builds and headless runs are slow and async — never block on them.\n5. When a job fails, READ the error/hint and fix your parameters before retrying.\n\n## How to Learn More\n1. Call unreal.list_actions to enumerate every action.\n2. Read the bundled docs (auto-loaded into CodeView): tool-unreal-unreal_reference.md — full action reference and the `unreal` Python API cheat-sheet.\n3. Read tool-unreal-unreal_mcp.md — the full native MCP guide (workflow, safety, project skills).\n4. Read tool-unreal-unreal_install.md — how to enable the Python plugin + Remote Execution, and the Linux multicast route gotcha.",
+  "quick_start": "Call unreal.execute(action=\"check_connection\") to verify a live editor is reachable, then unreal.execute(action=\"run_command\", params={\"command\": \"import unreal; print(unreal.SystemLibrary.get_engine_version())\"}) to run Python in the editor.",
+  "pre_check": "rpc.ping",
+  "methods": {
+    "unreal.execute": {
+      "desc": "Execute an Unreal Engine operation (unified entry point)",
+      "params": {
+        "action": "string",
+        "params": "object"
+      }
+    },
+    "unreal.list_actions": {
+      "desc": "List all available Unreal actions",
+      "params": {}
+    }
+  },
+  "mcpServers": [
+    {
+      "id": "unreal-mcp",
+      "name": "Unreal Engine MCP",
+      "transport": "streamable-http",
+      "url": "http://127.0.0.1:8000/mcp",
+      "autoConnect": false
+    }
+  ],
+  "dependencies": [
+    "websockets"
+  ],
+  "install_notes": "Requires a built Unreal Engine (5.x). Enable the Python Editor Script Plugin and tick 'Enable Remote Execution?' in Project Settings → Plugins → Python. On Linux, run `sudo ip route add 239.0.0.1 dev lo` for multicast discovery. Headless runs need UnrealEditor-Cmd (set UE_EDITOR_CMD). For MCP tools, also enable the ModelContextProtocol + AllToolsets plugins in the .uproject and set bAutoStartServer=True (server on http://127.0.0.1:8000/mcp). One pip dependency (websockets) is auto-installed. Full steps in tooldocs/unreal_install.md."
+}

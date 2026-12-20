@@ -1,0 +1,47 @@
+{
+  "id": "libreoffice",
+  "name": "LibreOffice",
+  "description": "LibreOffice office suite — word processing, spreadsheets, presentations, and document conversion with AI-assisted control via SONG. Unified libreoffice.execute entry point for document operations, text editing, spreadsheet cells, export, and window control.",
+  "version": "1.0.0",
+  "author": "SONG Tools",
+  "entry": "app.py",
+  "type": "bridge",
+  "port": 7337,
+  "endpointId": "libreoffice",
+  "windowType": "native",
+  "dockedByDefault": false,
+  "capabilities": [
+    "Document creation and editing (Writer, Calc, Impress)",
+    "Open and import documents in any format LibreOffice supports (ODT, DOCX, XLSX, PDF, HTML, RTF, etc.)",
+    "Plain text extraction from documents",
+    "Formatted text extraction with full styling data (bold, italic, font, size, color, alignment)",
+    "Paragraph-level and selection-level text reading",
+    "Text insertion and cursor-based editing",
+    "Spreadsheet cell reading and writing",
+    "Sheet enumeration and navigation",
+    "Document save and save-as",
+    "Export to PDF, DOCX, and other formats via filter system",
+    "Document insertion (merge one doc into another at cursor)",
+    "Window positioning and visibility control via UNO",
+    "Cross-platform window management without OS-specific APIs"
+  ],
+  "systemPrompt": "You are controlling LibreOffice, a full-featured office suite, via the SONG bridge.\n\n## DOCUMENTATION FILES (auto-loaded in CodeView)\nTwo reference files are available. Use cv_get_content() to read them, or cv_get_lines(file, start, end) for specific sections.\n\n1. tool-libreoffice-libreoffice_reference.md — Complete API reference for all 20+ functions.\n2. tool-libreoffice-libreoffice_examples.md — 11 verified example workflows.\n\n## CRITICAL RULE: READ BEFORE EDITING\nYou CANNOT see the LibreOffice window. Before making any edit, you MUST call get_document_text() or get_formatted_text() to read the current content. You only know what you read.\n\n## DOCUMENT TYPES\n- writer → text documents (.odt, .docx)\n- calc → spreadsheets (.ods, .xlsx)\n- impress → presentations (.odp, .pptx)\n- draw → drawings (.odg)\n\n## CALLING CONVENTION\nEvery operation goes through libreoffice.execute:\n  {\"action\": \"create_document\", \"params\": {\"doc_type\": \"writer\"}}\n  {\"action\": \"write_text\", \"params\": {\"text_content\": \"Hello\"}}\nThe action name may omit the \"libreoffice.\" prefix.\n\n## WORKFLOW PATTERN\n1. Read: get_document_text() or get_formatted_text()\n2. Reason: analyze what you read\n3. Act: write_text(), set_cell_value(), etc.\n4. Verify: re-read if needed\n\n## Error Recovery\n- Not connected -> the launcher must be running\n- No active document -> use create_document() first\n- Unknown action -> call libreoffice.list_actions\n",
+  "quick_start": "Launch LibreOffice via SONG. Use libreoffice.execute(action=\"create_document\", params={\"doc_type\": \"writer\"}) to verify.",
+  "pre_check": "rpc.ping",
+  "methods": {
+    "libreoffice.execute": {
+      "desc": "Execute a LibreOffice operation (unified entry point)",
+      "params": {
+        "action": "string",
+        "params": "object"
+      }
+    },
+    "libreoffice.list_actions": {
+      "desc": "List all available LibreOffice actions",
+      "params": {}
+    }
+  },
+  "dependencies": [],
+  "install_notes": "Requires LibreOffice. Launch via SONG or run python app.py manually.",
+  "installHook": "install_hook.py"
+}

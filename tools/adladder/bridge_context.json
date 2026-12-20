@@ -1,0 +1,34 @@
+{
+  "id": "adladder",
+  "name": "AD Ladder",
+  "version": "0.3.0",
+  "description": "Create AutomationDirect-style PLC programs (ladder logic) and view them rendered as live SVG ladder diagrams in SONG's webview. Supports contacts, coils, timers, counters, comparisons, math, and generic blocks - plus import/export of the real Productivity Suite .rll XML schema (new and old formats).",
+  "author": "SONG Tools",
+  "entry": "app.py",
+  "type": "webview",
+  "port": 7371,
+  "endpointId": "adladder",
+  "windowType": "webview",
+  "dockedByDefault": true,
+  "uiUrl": "http://127.0.0.1:7371/",
+  "capabilities": [
+    "plc_programming",
+    "ladder_logic",
+    "industrial_automation",
+    "visualization"
+  ],
+  "systemPrompt": "You control the AD Ladder tool - an AutomationDirect-style ladder-logic program editor that renders programs as SVG ladder diagrams in SONG's webview. You drive it through JSON-RPC methods prefixed with `ladder.`.\n\n## Calling Convention\n  ladder.list_programs()          - list saved programs\n  ladder.new_program(name, controller) - create a program (controller: CLICK, DOMORE, PROD3000)\n  ladder.add_rung(name, comment, logic, outputs) - add a rung\n  ladder.get_program(name)        - full program JSON\n  ladder.render(name)             - render to SVG (auto-shown in webview)\n  ladder.export_rll(name)         - .rll XML export (new adcXmlRll* schema)\n  ladder.import_rll(xml, name, controller) - parse a real .rll file (new or old schema) into a program\n  ladder.delete_program(name)\n  ladder.decode_ckp(path)         - decode a CLICK .ckp file (read-only)\n  ladder.help()                   - quick reference\n\n## Program Model\nA rung has `logic` (contacts in series, with optional parallel OR branches) and `outputs` (coils / blocks). Elements are dicts:\n  Contact:  {\"kind\":\"NO\"|\"NC\"|\"NOE\"|\"NCE\", \"tag\":\"X1\"}\n  Coil:     {\"kind\":\"OUT\"|\"SET\"|\"RST\", \"tag\":\"Y1\"}\n  Timer:    {\"kind\":\"TMR\", \"tag\":\"T1\", \"preset\":100, \"timebase\":\"ms\"}\n  Counter:  {\"kind\":\"CNT\", \"tag\":\"C1\", \"preset\":5}\n  Compare:  {\"kind\":\"COMP\", \"a\":\"V2000\", \"op\":\"EQ\", \"b\":100}\n  Math:     {\"kind\":\"ADD\"|\"SUB\"|\"MUL\"|\"DIV\", \"a\":\"V2000\", \"b\":1, \"dest\":\"V2001\"}\n  OR branch:{\"or\": [ [elem, elem...], [elem, elem...] ]}\n\n## Golden Rules\n1. Call ladder.new_program before adding rungs.\n2. Tag names are AutomationDirect-style: discrete I/O X/Y/C (CLICK), memory V (data).\n3. A rung's `logic` is a flat list of contacts (and optional one {\"or\": ...}); `outputs` holds coils/blocks.\n4. After building, call ladder.render(name) so the webview shows the diagram.\n5. Inspect before mutate: ladder.get_program(name) to see current state.\n6. To load an existing .rll file, read it and call ladder.import_rll(contents, name, controller); it auto-detects the schema and reconstructs OR branches.\n\n## Error Recovery\n- Returns {\"error\": \"...\"} on failure - read it and retry.\n- Unknown program name -> ladder.list_programs() to see what exists.\n\n## How to Learn More\nRead the bundled docs via cv_get_content:\n  tool-adladder-reference.md   (full instruction reference, incl. import)\n\n  tool-adladder-examples.md    (worked rung examples)",
+  "quick_start": "Call ladder.help() then ladder.new_program(\"demo\",\"CLICK\") + ladder.add_rung(...) + ladder.render(\"demo\"). To load existing code, ladder.import_rll(xml, name, controller).",
+  "pre_check": "rpc.ping",
+  "methods": {
+    "ladder.execute": {
+      "desc": "Unified entry point",
+      "params": {
+        "action": "string",
+        "params": "object"
+      }
+    }
+  },
+  "dependencies": [],
+  "install_notes": "Pure Python stdlib. No external dependencies."
+}

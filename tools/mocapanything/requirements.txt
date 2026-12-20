@@ -1,0 +1,11 @@
+# MoCapAnything SONG Tool — Python Dependencies
+#
+# This tool drives MoCapAnything V2, a separate self-hosted ML pipeline with its
+# own venv, PyTorch build, and model weights. The bridge itself (app.py +
+# mocap_methods.py) uses only the Python standard library, so SONG's shared venv
+# needs NO extra packages.
+#
+# The MoCapAnything checkout + venv + weights are installed by install_hook.py
+# during .songtool installation — they are NOT installed here.
+#
+# No external pip packages are required.

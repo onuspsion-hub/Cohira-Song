@@ -1,0 +1,8 @@
+# Go2TV Bridge dependencies
+#
+# NOTE: This tool wraps the go2tv CLI (https://github.com/alexballas/go2tv),
+# which is a standalone Go binary. No pip packages are strictly required —
+# the bridge uses only the Python standard library (subprocess, http.server).
+#
+# Optional: ffmpeg enables transcoding of incompatible media formats.
+# Install it via your system package manager (e.g. `sudo apt install ffmpeg`).

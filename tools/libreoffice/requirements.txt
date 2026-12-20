@@ -1,0 +1,9 @@
+# LibreOffice Bridge dependencies
+# 
+# NOTE: This tool primarily uses LibreOffice's built-in pyuno module,
+# which ships with LibreOffice itself. No pip packages are strictly required.
+#
+# Optional: unotools provides a higher-level Pythonic API over raw UNO.
+# Install if you prefer cleaner syntax, but raw pyuno works fine.
+# 
+# unotools>=0.3.0

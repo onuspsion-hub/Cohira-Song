@@ -1,0 +1,6 @@
+# CodeView viewer SONG Tool — Python Dependencies
+#
+# This tool is a read-only viewer for Song's CodeView workspaces. It proxies
+# Song's orchestrator HTTP API and bridges its WebSocket push. Only `websockets`
+# is needed (for the orchestrator WS bridge).
+websockets>=12.0

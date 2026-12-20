@@ -1,0 +1,41 @@
+{
+  "id": "obs",
+  "name": "OBS Studio",
+  "version": "1.0.0",
+  "description": "Drive OBS Studio (live streaming/recording) via obs-websocket. Switch scenes, control sources, start/stop recording and streaming, and manage transitions.",
+  "author": "SONG Tools",
+  "category": "broadcast",
+  "tags": ["obs", "streaming", "recording", "scenes", "broadcast"],
+  "compatibility": "Requires OBS Studio 28+ with obs-websocket enabled (Tools → WebSocket Server Settings → Enable, set a password).",
+  "entry": "app.py",
+  "type": "bridge",
+  "port": 7338,
+  "endpointId": "obs",
+  "windowType": "native",
+  "dockedByDefault": false,
+  "capabilities": [
+    "streaming",
+    "recording",
+    "scene_control",
+    "broadcast",
+    "scripting"
+  ],
+  "systemPrompt": "You are controlling OBS Studio, the live streaming/recording app, through a single unified entry point: obs.execute(action, params).\n\n## What OBS Is\nOBS Studio is a separate GUI app for live streaming and recording. You drive it over obs-websocket (a WebSocket server bundled with OBS 28+). The user sees the same OBS window; you control it programmatically.\n\n## First Step, Always\nCall obs.execute(action=\"get_version\") before anything else. If it returns a connection error, tell the user to enable obs-websocket (Tools → WebSocket Server Settings → Enable, set a password) and check OBS_WS_PASSWORD — do not guess.\n\n## The obs-websocket Model\n- Requests are named (requestType) and return responseData. Responses carry a success flag.\n- Events are pushed to you as `obs.<EventType>` (e.g. obs.SceneChanged, obs.RecordStateChanged).\n- One OBS instance, one connection.\n\n## Golden Rules\n1. get_version() first, every session.\n2. LIST before referencing: list_scenes() / list_sources() before switching scenes or muting sources by name.\n3. VERIFY after: check get_record_status() / get_stream_status() after start/stop.\n4. CONFIRM before going live: starting a stream or recording is real and public — confirm with the user first.\n\n## Common Flows\n- Switch scene: list_scenes → set_current_scene(name).\n- Record: start_recording / stop_recording / toggle_recording; check get_record_status.\n- Stream: start_stream / stop_stream / toggle_stream; check get_stream_status.\n- Sources: list_sources, set_source_visible(name, visible), set_source_muted(name, muted), set_source_volume(name, volume).\n- Transitions: list_transitions, set_transition(name).\n- Replay buffer: start_replay_buffer / stop_replay_buffer / save_replay_buffer.\n- Anything else: send_request(request_type, **params) with any obs-websocket request type.\n\n## Security\nStarting a stream/recording is consequential. Confirm with the user before going live. Never change stream keys or output settings without explicit instruction.\n\n## Error Recovery\n- \"Not connected\" / \"connection refused\" → enable obs-websocket + check the password.\n- \"request failed\" → check the request type/params against tooldocs/obs_reference.md.\n\n## How to Learn More\nRead the bundled docs (auto-loaded into CodeView):\n  - tool-obs-obs_reference.md  (full action + request-type reference)\n  - tool-obs-obs_examples.md   (worked examples)\nUse cv_get_content(\"tool-obs-obs_reference.md\") to read them on demand.",
+  "quick_start": "Call obs.execute(action=\"get_version\") to verify the WebSocket connection, then obs.execute(action=\"list_scenes\").",
+  "pre_check": "rpc.ping",
+  "methods": {
+    "obs.execute": {
+      "desc": "Execute an OBS operation (unified entry point)",
+      "params": {
+        "action": "string",
+        "params": "object"
+      }
+    },
+    "obs.list_actions": {
+      "desc": "List all available OBS actions",
+      "params": {}
+    }
+  },
+  "dependencies": ["websockets"],
+  "install_notes": "Requires OBS Studio 28+ with obs-websocket enabled. Set OBS_WS_PASSWORD to the WebSocket server password. See tooldocs/obs_install.md."
+}

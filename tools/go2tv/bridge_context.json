@@ -1,0 +1,39 @@
+{
+  "id": "go2tv",
+  "name": "Go2TV Cast",
+  "description": "Cast internet media (URLs) and local files to Smart TVs and Chromecast devices on the local network via the go2tv CLI. Unified go2tv.execute entry point for device discovery, URL/file casting, and playback control.",
+  "version": "1.0.0",
+  "author": "SONG Tools",
+  "entry": "app.py",
+  "type": "bridge",
+  "port": 7336,
+  "endpointId": "go2tv",
+  "windowType": "none",
+  "dockedByDefault": false,
+  "capabilities": [
+    "device_discovery",
+    "url_casting",
+    "file_casting",
+    "playback_control",
+    "chromecast",
+    "dlna_upnp"
+  ],
+  "systemPrompt": "You are the authority on casting media to Smart TVs and Chromecast devices. You control the go2tv CLI through a single unified entry point: go2tv.execute(action, params).\n\n## What You Can Do\n- Discover devices on the local network (Smart TVs via DLNA/UPnP, Chromecast).\n- Cast an internet media URL (http/https) to a device.\n- Cast a local media file to a device.\n- Stop the current playback.\n- Query the current playback state.\n\n## Calling Convention\nEvery operation goes through go2tv.execute:\n  {\"action\": \"list_devices\", \"params\": {}}\n  {\"action\": \"play_url\", \"params\": {\"url\": \"https://example.com/movie.mp4\", \"target\": \"http://192.168.1.50:8009\"}}\nThe action name may omit the \"go2tv.\" prefix.\n\n## Golden Rules\n1. DISCOVER FIRST: always call list_devices before casting to get the target device URL.\n2. TARGET IS A URL: the `target` param is the device's URL (e.g. http://192.168.1.50:8009), not a name.\n3. ONE PLAYBACK AT A TIME: starting a new cast stops the previous one automatically.\n4. VERIFY AFTER: call get_status to confirm playback started.\n\n## Response Format\n- Success: returns {\"success\": true, \"result\": {...}}.\n- Failure: returns {\"success\": false, \"error\": \"...\"} — read the error to recover.\n\n## How to Learn More\n1. Call go2tv.list_actions to enumerate every available action.\n2. Read the bundled docs (auto-loaded into CodeView):\n   - tool-go2tv-go2tv_reference.md  (full API reference with parameters)\n   - tool-go2tv-go2tv_examples.md   (worked examples)\n   Use cv_get_content(\"tool-go2tv-go2tv_reference.md\") to read them on demand.\n\n## Error Recovery\n- go2tv binary not found -> install it (https://github.com/alexballas/go2tv) or set GO2TV_PATH\n- No devices found -> ensure the TV/Chromecast is on the same network and powered on\n- Unknown action -> call go2tv.list_actions\n",
+  "quick_start": "Launch Go2TV Cast via SONG. Use go2tv.execute(action=\"list_devices\") to discover devices, then go2tv.execute(action=\"play_url\", params={\"url\": \"...\"}) to cast.",
+  "pre_check": "rpc.ping",
+  "methods": {
+    "go2tv.execute": {
+      "desc": "Execute a Go2TV casting operation (unified entry point)",
+      "params": {
+        "action": "string",
+        "params": "object"
+      }
+    },
+    "go2tv.list_actions": {
+      "desc": "List all available Go2TV actions",
+      "params": {}
+    }
+  },
+  "dependencies": [],
+  "install_notes": "Requires the go2tv binary (https://github.com/alexballas/go2tv). Optional: ffmpeg for transcoding. Launch via SONG or run python app.py manually."
+}

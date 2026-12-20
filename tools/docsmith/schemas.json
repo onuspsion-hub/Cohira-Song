@@ -1,0 +1,2611 @@
+{
+  "version": 1,
+  "generated_by": "tools/docsmith/schemas.json",
+  "note": "Single source of truth for DocSmith templates. Every template here has a matching '## <template_id>' blueprint heading in tooldocs/<doc>. Section keys are the required/optional keys of the sections dict.",
+  "placeholders": [
+    "[TBD]",
+    "[INSERT",
+    "[TODO]",
+    "TODO:",
+    "Lorem ipsum",
+    "XXX",
+    "<insert",
+    "TBC",
+    "???"
+  ],
+  "templates": {
+    "business_plan": {
+      "name": "Business Plan",
+      "category": "business",
+      "doc": "tool-docsmith-01-business-finance.md",
+      "description": "Full business plan: market, model, financials, risks",
+      "mandatory_intake_questions": [
+        "What does the business do, in one sentence?",
+        "Who is the customer, and what do they pay for today?",
+        "What is the revenue model and the price point?",
+        "What are the three-year revenue and cost projections, or the assumptions behind them?",
+        "How much capital is needed, and what will it be spent on?",
+        "Who is on the team and what can they already point to?"
+      ],
+      "sections": [
+        {
+          "key": "executive_summary",
+          "title": "Executive Summary",
+          "required": true,
+          "min_words": 90,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "company_overview",
+          "title": "Company Overview",
+          "required": true,
+          "min_words": 70,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "market_analysis",
+          "title": "Market Analysis",
+          "required": true,
+          "min_words": 80,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "product_service",
+          "title": "Product and Service",
+          "required": true,
+          "min_words": 70,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "business_model",
+          "title": "Business Model",
+          "required": true,
+          "min_words": 70,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "go_to_market",
+          "title": "Go-to-Market Strategy",
+          "required": true,
+          "min_words": 60,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "financial_plan",
+          "title": "Financial Plan",
+          "required": true,
+          "min_words": 40,
+          "table": true,
+          "columns": [
+            "Period",
+            "Revenue",
+            "Costs",
+            "Net Profit",
+            "Notes"
+          ]
+        },
+        {
+          "key": "risks_and_mitigations",
+          "title": "Risks and Mitigations",
+          "required": true,
+          "min_words": 30,
+          "table": true,
+          "columns": [
+            "Risk",
+            "Likelihood",
+            "Impact",
+            "Mitigation",
+            "Owner"
+          ]
+        }
+      ],
+      "limits": {
+        "min_total_words": 900,
+        "max_total_words": 4000
+      }
+    },
+    "investment_prospectus": {
+      "name": "Investment Prospectus",
+      "category": "business",
+      "doc": "tool-docsmith-01-business-finance.md",
+      "description": "Investor-facing offering document with terms and use of funds",
+      "mandatory_intake_questions": [
+        "What instrument is being offered (equity, debt, SAFE) and on what terms?",
+        "How much is being raised, and at what valuation or cap?",
+        "What traction exists today (revenue, users, contracts, dates)?",
+        "What exactly will the funds be spent on, by category and amount?",
+        "Who is on the team, and what is their relevant history?",
+        "What are the principal risks an investor should price in?"
+      ],
+      "sections": [
+        {
+          "key": "offering_summary",
+          "title": "Offering Summary",
+          "required": true,
+          "min_words": 80,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "company_overview",
+          "title": "Company Overview",
+          "required": true,
+          "min_words": 70,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "market_opportunity",
+          "title": "Market Opportunity",
+          "required": true,
+          "min_words": 80,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "product_technology",
+          "title": "Product and Technology",
+          "required": true,
+          "min_words": 70,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "business_model",
+          "title": "Business Model",
+          "required": true,
+          "min_words": 70,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "traction",
+          "title": "Traction",
+          "required": true,
+          "min_words": 30,
+          "table": true,
+          "columns": [
+            "Metric",
+            "Value",
+            "Period",
+            "Source"
+          ]
+        },
+        {
+          "key": "use_of_funds",
+          "title": "Use of Funds",
+          "required": true,
+          "min_words": 30,
+          "table": true,
+          "columns": [
+            "Category",
+            "Amount",
+            "Purpose"
+          ]
+        },
+        {
+          "key": "team",
+          "title": "Team",
+          "required": true,
+          "min_words": 30,
+          "table": true,
+          "columns": [
+            "Name",
+            "Role",
+            "Background"
+          ]
+        },
+        {
+          "key": "risk_factors",
+          "title": "Risk Factors",
+          "required": true,
+          "min_words": 30,
+          "table": true,
+          "columns": [
+            "Risk",
+            "Likelihood",
+            "Impact",
+            "Mitigation"
+          ]
+        }
+      ],
+      "limits": {
+        "min_total_words": 900,
+        "max_total_words": 4000
+      }
+    },
+    "executive_summary": {
+      "name": "Executive Summary",
+      "category": "business",
+      "doc": "tool-docsmith-01-business-finance.md",
+      "description": "One-page decision brief for a busy reader",
+      "mandatory_intake_questions": [
+        "What decision or approval is being requested, and from whom?",
+        "What are the three most important findings or facts?",
+        "What is the recommendation, in one sentence?",
+        "Who owns each next step and by when?"
+      ],
+      "sections": [
+        {
+          "key": "purpose",
+          "title": "Purpose",
+          "required": true,
+          "min_words": 30,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "situation",
+          "title": "Situation",
+          "required": true,
+          "min_words": 60,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "key_findings",
+          "title": "Key Findings",
+          "required": true,
+          "min_words": 30,
+          "table": true,
+          "columns": [
+            "Finding",
+            "Evidence",
+            "Implication"
+          ]
+        },
+        {
+          "key": "recommendation",
+          "title": "Recommendation",
+          "required": true,
+          "min_words": 50,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "next_steps",
+          "title": "Next Steps",
+          "required": true,
+          "min_words": 20,
+          "table": true,
+          "columns": [
+            "Action",
+            "Owner",
+            "Due Date"
+          ]
+        }
+      ],
+      "limits": {
+        "min_total_words": 250,
+        "max_total_words": 1200
+      }
+    },
+    "action_plan": {
+      "name": "Action Plan",
+      "category": "business",
+      "doc": "tool-docsmith-01-business-finance.md",
+      "description": "Owners, dates, milestones, and dependencies for execution",
+      "mandatory_intake_questions": [
+        "What is the objective, and what does success look like?",
+        "What is the start date and the target completion date?",
+        "Who owns each workstream or milestone?",
+        "What are the known dependencies, blockers, and risks?",
+        "What is the budget and what resources are committed?"
+      ],
+      "sections": [
+        {
+          "key": "objective",
+          "title": "Objective",
+          "required": true,
+          "min_words": 40,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "scope",
+          "title": "Scope",
+          "required": true,
+          "min_words": 50,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "milestones",
+          "title": "Milestones",
+          "required": true,
+          "min_words": 25,
+          "table": true,
+          "columns": [
+            "Milestone",
+            "Owner",
+            "Start",
+            "Due",
+            "Status"
+          ]
+        },
+        {
+          "key": "owners_and_roles",
+          "title": "Owners and Roles",
+          "required": true,
+          "min_words": 20,
+          "table": true,
+          "columns": [
+            "Name",
+            "Role",
+            "Responsibility"
+          ]
+        },
+        {
+          "key": "dependencies_and_risks",
+          "title": "Dependencies and Risks",
+          "required": true,
+          "min_words": 25,
+          "table": true,
+          "columns": [
+            "Item",
+            "Type",
+            "Impact",
+            "Mitigation"
+          ]
+        },
+        {
+          "key": "budget_and_resources",
+          "title": "Budget and Resources",
+          "required": true,
+          "min_words": 20,
+          "table": true,
+          "columns": [
+            "Item",
+            "Quantity",
+            "Unit Cost",
+            "Total"
+          ]
+        }
+      ],
+      "limits": {
+        "min_total_words": 300,
+        "max_total_words": 2000
+      }
+    },
+    "statement_of_work": {
+      "name": "Statement of Work",
+      "category": "business",
+      "doc": "tool-docsmith-01-business-finance.md",
+      "description": "Contractual scope, deliverables, acceptance criteria",
+      "mandatory_intake_questions": [
+        "Who are the parties (legal names) and what is the reference number?",
+        "What is in scope, and explicitly what is out of scope?",
+        "What are the deliverables and their acceptance criteria?",
+        "What are the dates, milestones, and payment triggers?",
+        "What is the fee, currency, and payment terms?",
+        "How are changes to scope requested and approved?"
+      ],
+      "sections": [
+        {
+          "key": "parties_and_reference",
+          "title": "Parties and Reference",
+          "required": true,
+          "min_words": 40,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "scope_of_work",
+          "title": "Scope of Work",
+          "required": true,
+          "min_words": 70,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "deliverables",
+          "title": "Deliverables",
+          "required": true,
+          "min_words": 25,
+          "table": true,
+          "columns": [
+            "Deliverable",
+            "Description",
+            "Due Date",
+            "Acceptance Criteria"
+          ]
+        },
+        {
+          "key": "acceptance_criteria",
+          "title": "Acceptance Criteria",
+          "required": true,
+          "min_words": 50,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "schedule_and_milestones",
+          "title": "Schedule and Milestones",
+          "required": true,
+          "min_words": 20,
+          "table": true,
+          "columns": [
+            "Milestone",
+            "Date",
+            "Payment Trigger"
+          ]
+        },
+        {
+          "key": "assumptions_and_exclusions",
+          "title": "Assumptions and Exclusions",
+          "required": true,
+          "min_words": 40,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "fees_and_payment",
+          "title": "Fees and Payment",
+          "required": true,
+          "min_words": 20,
+          "table": true,
+          "columns": [
+            "Item",
+            "Amount",
+            "Terms"
+          ]
+        },
+        {
+          "key": "change_control",
+          "title": "Change Control",
+          "required": true,
+          "min_words": 40,
+          "table": false,
+          "columns": []
+        }
+      ],
+      "limits": {
+        "min_total_words": 400,
+        "max_total_words": 3000
+      }
+    },
+    "competitive_analysis": {
+      "name": "Competitive Analysis",
+      "category": "business",
+      "doc": "tool-docsmith-01-business-finance.md",
+      "description": "Competitor table, positioning, and differentiation",
+      "mandatory_intake_questions": [
+        "Which competitors are in scope, and why those?",
+        "What dimensions matter to the buyer when comparing?",
+        "What evidence supports each claim about a competitor?",
+        "Where are we genuinely stronger and genuinely weaker?"
+      ],
+      "sections": [
+        {
+          "key": "market_overview",
+          "title": "Market Overview",
+          "required": true,
+          "min_words": 60,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "competitor_profiles",
+          "title": "Competitor Profiles",
+          "required": true,
+          "min_words": 25,
+          "table": true,
+          "columns": [
+            "Competitor",
+            "Focus",
+            "Strengths",
+            "Weaknesses"
+          ]
+        },
+        {
+          "key": "feature_comparison",
+          "title": "Feature Comparison",
+          "required": true,
+          "min_words": 20,
+          "table": true,
+          "columns": [
+            "Feature",
+            "Us",
+            "Competitor A",
+            "Competitor B"
+          ]
+        },
+        {
+          "key": "positioning",
+          "title": "Positioning",
+          "required": true,
+          "min_words": 60,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "differentiation",
+          "title": "Differentiation",
+          "required": true,
+          "min_words": 50,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "threats_and_opportunities",
+          "title": "Threats and Opportunities",
+          "required": true,
+          "min_words": 25,
+          "table": true,
+          "columns": [
+            "Factor",
+            "Type",
+            "Impact",
+            "Response"
+          ]
+        }
+      ],
+      "limits": {
+        "min_total_words": 400,
+        "max_total_words": 2500
+      }
+    },
+    "sop": {
+      "name": "Standard Operating Procedure",
+      "category": "ops",
+      "doc": "tool-docsmith-02-ops-quality-compliance.md",
+      "description": "Step-by-step procedure with roles, inputs, and controls",
+      "mandatory_intake_questions": [
+        "What task does this procedure cover, and what does it exclude?",
+        "Who performs it, and who approves or checks it?",
+        "What materials, systems, or access are needed before starting?",
+        "What are the actual steps, in order, as performed today?",
+        "How do you know it was done correctly?",
+        "Who owns this document, and when was it last revised?"
+      ],
+      "sections": [
+        {
+          "key": "purpose_and_scope",
+          "title": "Purpose and Scope",
+          "required": true,
+          "min_words": 40,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "definitions",
+          "title": "Definitions",
+          "required": true,
+          "min_words": 30,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "roles_and_responsibilities",
+          "title": "Roles and Responsibilities",
+          "required": true,
+          "min_words": 15,
+          "table": true,
+          "columns": [
+            "Role",
+            "Responsibility"
+          ]
+        },
+        {
+          "key": "required_materials",
+          "title": "Required Materials",
+          "required": true,
+          "min_words": 30,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "procedure",
+          "title": "Procedure",
+          "required": true,
+          "min_words": 20,
+          "table": true,
+          "columns": [
+            "Step",
+            "Action",
+            "Owner",
+            "Notes"
+          ]
+        },
+        {
+          "key": "quality_checks",
+          "title": "Quality Checks",
+          "required": true,
+          "min_words": 40,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "records_and_retention",
+          "title": "Records and Retention",
+          "required": true,
+          "min_words": 30,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "revision_history",
+          "title": "Revision History",
+          "required": true,
+          "min_words": 10,
+          "table": true,
+          "columns": [
+            "Version",
+            "Date",
+            "Author",
+            "Change"
+          ]
+        }
+      ],
+      "limits": {
+        "min_total_words": 400,
+        "max_total_words": 3000
+      }
+    },
+    "quality_inspection_report": {
+      "name": "Quality Inspection Report",
+      "category": "ops",
+      "doc": "tool-docsmith-02-ops-quality-compliance.md",
+      "description": "Inspection findings, defects, disposition",
+      "mandatory_intake_questions": [
+        "What was inspected (item, batch, lot, or site)?",
+        "Against what standard or specification?",
+        "What was the sample size or inspection method?",
+        "What defects were found, with severity and location?",
+        "What is the disposition (accept, reject, rework, hold)?"
+      ],
+      "sections": [
+        {
+          "key": "inspection_summary",
+          "title": "Inspection Summary",
+          "required": true,
+          "min_words": 60,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "scope_and_reference",
+          "title": "Scope and Reference",
+          "required": true,
+          "min_words": 40,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "method_and_criteria",
+          "title": "Method and Criteria",
+          "required": true,
+          "min_words": 50,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "findings",
+          "title": "Findings",
+          "required": true,
+          "min_words": 20,
+          "table": true,
+          "columns": [
+            "Finding",
+            "Requirement",
+            "Result"
+          ]
+        },
+        {
+          "key": "defects_and_nonconformance",
+          "title": "Defects and Nonconformance",
+          "required": true,
+          "min_words": 20,
+          "table": true,
+          "columns": [
+            "ID",
+            "Defect",
+            "Severity",
+            "Location"
+          ]
+        },
+        {
+          "key": "disposition",
+          "title": "Disposition",
+          "required": true,
+          "min_words": 40,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "corrective_actions",
+          "title": "Corrective Actions",
+          "required": true,
+          "min_words": 20,
+          "table": true,
+          "columns": [
+            "Action",
+            "Owner",
+            "Due Date",
+            "Status"
+          ]
+        },
+        {
+          "key": "signoff",
+          "title": "Sign-off",
+          "required": true,
+          "min_words": 20,
+          "table": false,
+          "columns": []
+        }
+      ],
+      "limits": {
+        "min_total_words": 300,
+        "max_total_words": 2500
+      }
+    },
+    "incident_postmortem": {
+      "name": "Incident Postmortem (RCA)",
+      "category": "ops",
+      "doc": "tool-docsmith-02-ops-quality-compliance.md",
+      "description": "Timeline, root cause, impact, corrective actions",
+      "mandatory_intake_questions": [
+        "What happened, and when (date, time, timezone)?",
+        "Who or what was affected, and for how long?",
+        "What is the evidence (logs, tickets, timestamps)?",
+        "What was the root cause, as distinct from the trigger?",
+        "Who owns each corrective action, and by when?"
+      ],
+      "sections": [
+        {
+          "key": "incident_summary",
+          "title": "Incident Summary",
+          "required": true,
+          "min_words": 60,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "impact",
+          "title": "Impact",
+          "required": true,
+          "min_words": 50,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "timeline",
+          "title": "Timeline",
+          "required": true,
+          "min_words": 20,
+          "table": true,
+          "columns": [
+            "Time",
+            "Event",
+            "Source"
+          ]
+        },
+        {
+          "key": "root_cause_analysis",
+          "title": "Root Cause Analysis",
+          "required": true,
+          "min_words": 80,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "contributing_factors",
+          "title": "Contributing Factors",
+          "required": true,
+          "min_words": 50,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "detection_and_response",
+          "title": "Detection and Response",
+          "required": true,
+          "min_words": 50,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "corrective_actions",
+          "title": "Corrective Actions",
+          "required": true,
+          "min_words": 20,
+          "table": true,
+          "columns": [
+            "Action",
+            "Owner",
+            "Due Date",
+            "Status"
+          ]
+        },
+        {
+          "key": "lessons_learned",
+          "title": "Lessons Learned",
+          "required": true,
+          "min_words": 40,
+          "table": false,
+          "columns": []
+        }
+      ],
+      "limits": {
+        "min_total_words": 380,
+        "max_total_words": 3000
+      }
+    },
+    "compliance_audit": {
+      "name": "Compliance Audit",
+      "category": "ops",
+      "doc": "tool-docsmith-02-ops-quality-compliance.md",
+      "description": "Scope, controls tested, evidence, findings, remediation",
+      "mandatory_intake_questions": [
+        "What is being audited, and for what period?",
+        "Which standards, regulations, or policies are the criteria?",
+        "What controls were tested, and how?",
+        "What evidence was reviewed for each finding?",
+        "What are the nonconformities and their severity?",
+        "Who owns remediation, and by when?"
+      ],
+      "sections": [
+        {
+          "key": "audit_scope_and_objectives",
+          "title": "Audit Scope and Objectives",
+          "required": true,
+          "min_words": 50,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "criteria_and_references",
+          "title": "Criteria and References",
+          "required": true,
+          "min_words": 40,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "methodology",
+          "title": "Methodology",
+          "required": true,
+          "min_words": 50,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "findings",
+          "title": "Findings",
+          "required": true,
+          "min_words": 20,
+          "table": true,
+          "columns": [
+            "Finding",
+            "Control",
+            "Result",
+            "Severity"
+          ]
+        },
+        {
+          "key": "nonconformities",
+          "title": "Nonconformities",
+          "required": true,
+          "min_words": 20,
+          "table": true,
+          "columns": [
+            "ID",
+            "Nonconformity",
+            "Clause",
+            "Severity"
+          ]
+        },
+        {
+          "key": "evidence_reviewed",
+          "title": "Evidence Reviewed",
+          "required": true,
+          "min_words": 40,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "remediation_plan",
+          "title": "Remediation Plan",
+          "required": true,
+          "min_words": 20,
+          "table": true,
+          "columns": [
+            "Action",
+            "Owner",
+            "Due Date",
+            "Status"
+          ]
+        },
+        {
+          "key": "conclusion",
+          "title": "Conclusion",
+          "required": true,
+          "min_words": 50,
+          "table": false,
+          "columns": []
+        }
+      ],
+      "limits": {
+        "min_total_words": 400,
+        "max_total_words": 3500
+      }
+    },
+    "policy_document": {
+      "name": "Policy Document",
+      "category": "ops",
+      "doc": "tool-docsmith-02-ops-quality-compliance.md",
+      "description": "Policy statement, scope, rules, enforcement, exceptions",
+      "mandatory_intake_questions": [
+        "What does this policy govern, and who does it apply to?",
+        "What is the specific rule or requirement?",
+        "Who enforces it, and what happens on a breach?",
+        "How are exceptions requested and approved?",
+        "Who owns the policy, and how often is it reviewed?"
+      ],
+      "sections": [
+        {
+          "key": "purpose",
+          "title": "Purpose",
+          "required": true,
+          "min_words": 40,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "scope",
+          "title": "Scope",
+          "required": true,
+          "min_words": 40,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "definitions",
+          "title": "Definitions",
+          "required": true,
+          "min_words": 30,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "policy_statements",
+          "title": "Policy Statements",
+          "required": true,
+          "min_words": 80,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "roles_and_responsibilities",
+          "title": "Roles and Responsibilities",
+          "required": true,
+          "min_words": 15,
+          "table": true,
+          "columns": [
+            "Role",
+            "Responsibility"
+          ]
+        },
+        {
+          "key": "compliance_and_enforcement",
+          "title": "Compliance and Enforcement",
+          "required": true,
+          "min_words": 50,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "exceptions",
+          "title": "Exceptions",
+          "required": true,
+          "min_words": 30,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "review_and_revision",
+          "title": "Review and Revision",
+          "required": true,
+          "min_words": 30,
+          "table": false,
+          "columns": []
+        }
+      ],
+      "limits": {
+        "min_total_words": 350,
+        "max_total_words": 2500
+      }
+    },
+    "prd": {
+      "name": "Product Requirements Document",
+      "category": "tech",
+      "doc": "tool-docsmith-03-tech-engineering.md",
+      "description": "Problem, goals, requirements, acceptance criteria, non-goals",
+      "mandatory_intake_questions": [
+        "What problem is this solving, and for whom?",
+        "How will success be measured (metric and target)?",
+        "What are the must-have requirements versus nice-to-have?",
+        "What is explicitly out of scope for this version?",
+        "What are the dependencies, risks, and constraints?"
+      ],
+      "sections": [
+        {
+          "key": "overview",
+          "title": "Overview",
+          "required": true,
+          "min_words": 60,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "problem_statement",
+          "title": "Problem Statement",
+          "required": true,
+          "min_words": 60,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "goals_and_success_metrics",
+          "title": "Goals and Success Metrics",
+          "required": true,
+          "min_words": 20,
+          "table": true,
+          "columns": [
+            "Goal",
+            "Metric",
+            "Target"
+          ]
+        },
+        {
+          "key": "target_users",
+          "title": "Target Users",
+          "required": true,
+          "min_words": 50,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "requirements",
+          "title": "Requirements",
+          "required": true,
+          "min_words": 20,
+          "table": true,
+          "columns": [
+            "ID",
+            "Requirement",
+            "Priority"
+          ]
+        },
+        {
+          "key": "user_stories",
+          "title": "User Stories",
+          "required": true,
+          "min_words": 15,
+          "table": true,
+          "columns": [
+            "ID",
+            "As a",
+            "I want",
+            "So that"
+          ]
+        },
+        {
+          "key": "acceptance_criteria",
+          "title": "Acceptance Criteria",
+          "required": true,
+          "min_words": 50,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "non_goals",
+          "title": "Non-Goals",
+          "required": true,
+          "min_words": 40,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "dependencies_and_risks",
+          "title": "Dependencies and Risks",
+          "required": true,
+          "min_words": 20,
+          "table": true,
+          "columns": [
+            "Item",
+            "Type",
+            "Impact",
+            "Mitigation"
+          ]
+        }
+      ],
+      "limits": {
+        "min_total_words": 500,
+        "max_total_words": 3500
+      }
+    },
+    "rfc_adr": {
+      "name": "Architecture Decision Record",
+      "category": "tech",
+      "doc": "tool-docsmith-03-tech-engineering.md",
+      "description": "Decision, context, options considered, consequences",
+      "mandatory_intake_questions": [
+        "What decision was made, in one sentence?",
+        "What forced the decision (constraints, forces, deadline)?",
+        "What alternatives were considered, and why were they rejected?",
+        "What are the consequences, including the ones we are accepting?",
+        "What is the status (proposed, accepted, superseded)?"
+      ],
+      "sections": [
+        {
+          "key": "status_and_metadata",
+          "title": "Status and Metadata",
+          "required": true,
+          "min_words": 25,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "context",
+          "title": "Context",
+          "required": true,
+          "min_words": 70,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "decision",
+          "title": "Decision",
+          "required": true,
+          "min_words": 60,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "options_considered",
+          "title": "Options Considered",
+          "required": true,
+          "min_words": 20,
+          "table": true,
+          "columns": [
+            "Option",
+            "Pros",
+            "Cons",
+            "Decision"
+          ]
+        },
+        {
+          "key": "consequences",
+          "title": "Consequences",
+          "required": true,
+          "min_words": 60,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "implementation_plan",
+          "title": "Implementation Plan",
+          "required": true,
+          "min_words": 40,
+          "table": false,
+          "columns": []
+        }
+      ],
+      "limits": {
+        "min_total_words": 300,
+        "max_total_words": 2000
+      }
+    },
+    "technical_spec": {
+      "name": "Technical Specification",
+      "category": "tech",
+      "doc": "tool-docsmith-03-tech-engineering.md",
+      "description": "Architecture, interfaces, data model, failure modes",
+      "mandatory_intake_questions": [
+        "What system or component does this specify?",
+        "What are the components and how do they talk to each other?",
+        "What are the key entities and fields?",
+        "What are the interfaces (methods, paths, payloads)?",
+        "What are the failure modes and how are they handled?",
+        "What are the security and performance requirements?"
+      ],
+      "sections": [
+        {
+          "key": "overview",
+          "title": "Overview",
+          "required": true,
+          "min_words": 60,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "architecture",
+          "title": "Architecture",
+          "required": true,
+          "min_words": 80,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "components_and_interfaces",
+          "title": "Components and Interfaces",
+          "required": true,
+          "min_words": 20,
+          "table": true,
+          "columns": [
+            "Component",
+            "Responsibility",
+            "Interface"
+          ]
+        },
+        {
+          "key": "data_model",
+          "title": "Data Model",
+          "required": true,
+          "min_words": 20,
+          "table": true,
+          "columns": [
+            "Entity",
+            "Field",
+            "Type",
+            "Notes"
+          ]
+        },
+        {
+          "key": "api_reference",
+          "title": "API Reference",
+          "required": true,
+          "min_words": 20,
+          "table": true,
+          "columns": [
+            "Method",
+            "Path",
+            "Request",
+            "Response"
+          ]
+        },
+        {
+          "key": "error_handling",
+          "title": "Error Handling",
+          "required": true,
+          "min_words": 60,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "security",
+          "title": "Security",
+          "required": true,
+          "min_words": 50,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "performance",
+          "title": "Performance",
+          "required": true,
+          "min_words": 50,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "deployment",
+          "title": "Deployment",
+          "required": true,
+          "min_words": 50,
+          "table": false,
+          "columns": []
+        }
+      ],
+      "limits": {
+        "min_total_words": 500,
+        "max_total_words": 4000
+      }
+    },
+    "runbook": {
+      "name": "Runbook",
+      "category": "tech",
+      "doc": "tool-docsmith-03-tech-engineering.md",
+      "description": "Operational procedures, verification, rollback, escalation",
+      "mandatory_intake_questions": [
+        "What service or system does this runbook cover?",
+        "What must be true before you start (access, tools, state)?",
+        "What are the exact commands or steps?",
+        "How do you verify the change worked?",
+        "What is the rollback procedure?",
+        "Who do you escalate to, and when?"
+      ],
+      "sections": [
+        {
+          "key": "service_overview",
+          "title": "Service Overview",
+          "required": true,
+          "min_words": 50,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "prerequisites",
+          "title": "Prerequisites",
+          "required": true,
+          "min_words": 40,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "deployment_procedure",
+          "title": "Deployment Procedure",
+          "required": true,
+          "min_words": 60,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "verification_steps",
+          "title": "Verification Steps",
+          "required": true,
+          "min_words": 50,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "common_failures",
+          "title": "Common Failures",
+          "required": true,
+          "min_words": 20,
+          "table": true,
+          "columns": [
+            "Symptom",
+            "Cause",
+            "Fix"
+          ]
+        },
+        {
+          "key": "rollback_procedure",
+          "title": "Rollback Procedure",
+          "required": true,
+          "min_words": 50,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "escalation",
+          "title": "Escalation",
+          "required": true,
+          "min_words": 15,
+          "table": true,
+          "columns": [
+            "Level",
+            "Contact",
+            "When"
+          ]
+        },
+        {
+          "key": "reference_links",
+          "title": "Reference Links",
+          "required": true,
+          "min_words": 20,
+          "table": false,
+          "columns": []
+        }
+      ],
+      "limits": {
+        "min_total_words": 350,
+        "max_total_words": 2500
+      }
+    },
+    "release_notes": {
+      "name": "Release Notes",
+      "category": "tech",
+      "doc": "tool-docsmith-03-tech-engineering.md",
+      "description": "Versioned changes grouped by type with migration notes",
+      "mandatory_intake_questions": [
+        "What is the version number and release date?",
+        "What changed, grouped into features, improvements, and fixes?",
+        "Are there breaking changes, and what replaces the old behaviour?",
+        "What must users do to upgrade?",
+        "What known issues remain?"
+      ],
+      "sections": [
+        {
+          "key": "release_summary",
+          "title": "Release Summary",
+          "required": true,
+          "min_words": 50,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "highlights",
+          "title": "Highlights",
+          "required": true,
+          "min_words": 40,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "new_features",
+          "title": "New Features",
+          "required": true,
+          "min_words": 10,
+          "table": true,
+          "columns": [
+            "Item",
+            "Description"
+          ]
+        },
+        {
+          "key": "improvements",
+          "title": "Improvements",
+          "required": true,
+          "min_words": 10,
+          "table": true,
+          "columns": [
+            "Item",
+            "Description"
+          ]
+        },
+        {
+          "key": "bug_fixes",
+          "title": "Bug Fixes",
+          "required": true,
+          "min_words": 10,
+          "table": true,
+          "columns": [
+            "ID",
+            "Fix"
+          ]
+        },
+        {
+          "key": "breaking_changes",
+          "title": "Breaking Changes",
+          "required": true,
+          "min_words": 40,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "upgrade_notes",
+          "title": "Upgrade Notes",
+          "required": true,
+          "min_words": 40,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "known_issues",
+          "title": "Known Issues",
+          "required": true,
+          "min_words": 30,
+          "table": false,
+          "columns": []
+        }
+      ],
+      "limits": {
+        "min_total_words": 240,
+        "max_total_words": 1500
+      }
+    },
+    "rfp": {
+      "name": "Request for Proposal",
+      "category": "sales",
+      "doc": "tool-docsmith-04-sales-grants-governance.md",
+      "description": "Requirements, evaluation criteria, response instructions",
+      "mandatory_intake_questions": [
+        "What is being procured, and what outcome is expected?",
+        "What are the mandatory requirements versus desirable ones?",
+        "What deliverables and dates are required?",
+        "How will proposals be evaluated, and with what weights?",
+        "What must a response contain, and by when must it arrive?"
+      ],
+      "sections": [
+        {
+          "key": "overview_and_background",
+          "title": "Overview and Background",
+          "required": true,
+          "min_words": 60,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "scope_and_requirements",
+          "title": "Scope and Requirements",
+          "required": true,
+          "min_words": 20,
+          "table": true,
+          "columns": [
+            "ID",
+            "Requirement",
+            "Priority"
+          ]
+        },
+        {
+          "key": "deliverables_and_timeline",
+          "title": "Deliverables and Timeline",
+          "required": true,
+          "min_words": 20,
+          "table": true,
+          "columns": [
+            "Deliverable",
+            "Due Date",
+            "Notes"
+          ]
+        },
+        {
+          "key": "evaluation_criteria",
+          "title": "Evaluation Criteria",
+          "required": true,
+          "min_words": 15,
+          "table": true,
+          "columns": [
+            "Criterion",
+            "Weight",
+            "Notes"
+          ]
+        },
+        {
+          "key": "response_instructions",
+          "title": "Response Instructions",
+          "required": true,
+          "min_words": 60,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "terms_and_conditions",
+          "title": "Terms and Conditions",
+          "required": true,
+          "min_words": 60,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "submission_details",
+          "title": "Submission Details",
+          "required": true,
+          "min_words": 40,
+          "table": false,
+          "columns": []
+        }
+      ],
+      "limits": {
+        "min_total_words": 400,
+        "max_total_words": 3000
+      }
+    },
+    "grant_application": {
+      "name": "Grant Application",
+      "category": "sales",
+      "doc": "tool-docsmith-04-sales-grants-governance.md",
+      "description": "Need, approach, outcomes, budget, sustainability",
+      "mandatory_intake_questions": [
+        "Who is the applicant organisation, and what is its track record?",
+        "What is the need, and what evidence shows it is real?",
+        "What exactly will the funding make possible?",
+        "What outcomes will be measured, and against what targets?",
+        "What is the budget, by category?",
+        "What happens after the grant period ends?"
+      ],
+      "sections": [
+        {
+          "key": "applicant_overview",
+          "title": "Applicant Overview",
+          "required": true,
+          "min_words": 60,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "statement_of_need",
+          "title": "Statement of Need",
+          "required": true,
+          "min_words": 80,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "project_description",
+          "title": "Project Description",
+          "required": true,
+          "min_words": 80,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "goals_and_outcomes",
+          "title": "Goals and Outcomes",
+          "required": true,
+          "min_words": 20,
+          "table": true,
+          "columns": [
+            "Outcome",
+            "Measure",
+            "Target"
+          ]
+        },
+        {
+          "key": "methodology",
+          "title": "Methodology",
+          "required": true,
+          "min_words": 70,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "budget",
+          "title": "Budget",
+          "required": true,
+          "min_words": 20,
+          "table": true,
+          "columns": [
+            "Category",
+            "Amount",
+            "Justification"
+          ]
+        },
+        {
+          "key": "sustainability_plan",
+          "title": "Sustainability Plan",
+          "required": true,
+          "min_words": 50,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "evaluation_plan",
+          "title": "Evaluation Plan",
+          "required": true,
+          "min_words": 50,
+          "table": false,
+          "columns": []
+        }
+      ],
+      "limits": {
+        "min_total_words": 500,
+        "max_total_words": 4000
+      }
+    },
+    "feasibility_study": {
+      "name": "Feasibility Study",
+      "category": "sales",
+      "doc": "tool-docsmith-04-sales-grants-governance.md",
+      "description": "Options, cost/benefit, recommendation, risks",
+      "mandatory_intake_questions": [
+        "What is being evaluated, and why now?",
+        "What options are on the table?",
+        "What are the costs and benefits of each option?",
+        "Is it technically feasible, and what would it take?",
+        "What is the recommendation, and what is the roadmap?"
+      ],
+      "sections": [
+        {
+          "key": "executive_summary",
+          "title": "Executive Summary",
+          "required": true,
+          "min_words": 80,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "problem_and_objectives",
+          "title": "Problem and Objectives",
+          "required": true,
+          "min_words": 60,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "options_analyzed",
+          "title": "Options Analyzed",
+          "required": true,
+          "min_words": 20,
+          "table": true,
+          "columns": [
+            "Option",
+            "Description",
+            "Verdict"
+          ]
+        },
+        {
+          "key": "cost_benefit_analysis",
+          "title": "Cost-Benefit Analysis",
+          "required": true,
+          "min_words": 20,
+          "table": true,
+          "columns": [
+            "Item",
+            "Cost",
+            "Benefit",
+            "Net"
+          ]
+        },
+        {
+          "key": "technical_feasibility",
+          "title": "Technical Feasibility",
+          "required": true,
+          "min_words": 70,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "risks_and_mitigations",
+          "title": "Risks and Mitigations",
+          "required": true,
+          "min_words": 20,
+          "table": true,
+          "columns": [
+            "Risk",
+            "Likelihood",
+            "Impact",
+            "Mitigation"
+          ]
+        },
+        {
+          "key": "recommendation",
+          "title": "Recommendation",
+          "required": true,
+          "min_words": 60,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "implementation_roadmap",
+          "title": "Implementation Roadmap",
+          "required": true,
+          "min_words": 50,
+          "table": false,
+          "columns": []
+        }
+      ],
+      "limits": {
+        "min_total_words": 500,
+        "max_total_words": 4000
+      }
+    },
+    "board_update": {
+      "name": "Board Update",
+      "category": "sales",
+      "doc": "tool-docsmith-04-sales-grants-governance.md",
+      "description": "Performance, risks, asks, decisions required",
+      "mandatory_intake_questions": [
+        "What period does this update cover?",
+        "What are the headline numbers, actual against target?",
+        "What are the top risks or issues right now?",
+        "What decisions or approvals are requested from the board?",
+        "What is the outlook for the next period?"
+      ],
+      "sections": [
+        {
+          "key": "headline_metrics",
+          "title": "Headline Metrics",
+          "required": true,
+          "min_words": 15,
+          "table": true,
+          "columns": [
+            "Metric",
+            "Actual",
+            "Target",
+            "Status"
+          ]
+        },
+        {
+          "key": "performance_against_plan",
+          "title": "Performance Against Plan",
+          "required": true,
+          "min_words": 15,
+          "table": true,
+          "columns": [
+            "Area",
+            "Plan",
+            "Actual",
+            "Variance"
+          ]
+        },
+        {
+          "key": "operational_update",
+          "title": "Operational Update",
+          "required": true,
+          "min_words": 70,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "risks_and_issues",
+          "title": "Risks and Issues",
+          "required": true,
+          "min_words": 15,
+          "table": true,
+          "columns": [
+            "Issue",
+            "Impact",
+            "Mitigation",
+            "Owner"
+          ]
+        },
+        {
+          "key": "financial_position",
+          "title": "Financial Position",
+          "required": true,
+          "min_words": 15,
+          "table": true,
+          "columns": [
+            "Item",
+            "Amount",
+            "Period"
+          ]
+        },
+        {
+          "key": "decisions_requested",
+          "title": "Decisions Requested",
+          "required": true,
+          "min_words": 15,
+          "table": true,
+          "columns": [
+            "Decision",
+            "Options",
+            "Recommendation",
+            "Deadline"
+          ]
+        },
+        {
+          "key": "outlook",
+          "title": "Outlook",
+          "required": true,
+          "min_words": 50,
+          "table": false,
+          "columns": []
+        }
+      ],
+      "limits": {
+        "min_total_words": 300,
+        "max_total_words": 2500
+      }
+    },
+    "case_study": {
+      "name": "Case Study",
+      "category": "sales",
+      "doc": "tool-docsmith-04-sales-grants-governance.md",
+      "description": "Situation, intervention, measurable results, quote",
+      "mandatory_intake_questions": [
+        "Who is the customer, and what do they do?",
+        "What was the problem before the intervention?",
+        "What exactly was done, and over what period?",
+        "What results were measured, and how?",
+        "Is there an approved quote from the customer?"
+      ],
+      "sections": [
+        {
+          "key": "customer_overview",
+          "title": "Customer Overview",
+          "required": true,
+          "min_words": 50,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "challenge",
+          "title": "Challenge",
+          "required": true,
+          "min_words": 70,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "solution",
+          "title": "Solution",
+          "required": true,
+          "min_words": 70,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "implementation",
+          "title": "Implementation",
+          "required": true,
+          "min_words": 60,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "results",
+          "title": "Results",
+          "required": true,
+          "min_words": 15,
+          "table": true,
+          "columns": [
+            "Metric",
+            "Before",
+            "After",
+            "Change"
+          ]
+        },
+        {
+          "key": "customer_quote",
+          "title": "Customer Quote",
+          "required": true,
+          "min_words": 20,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "takeaways",
+          "title": "Takeaways",
+          "required": true,
+          "min_words": 50,
+          "table": false,
+          "columns": []
+        }
+      ],
+      "limits": {
+        "min_total_words": 350,
+        "max_total_words": 2500
+      }
+    },
+    "formal_response_rebuttal": {
+      "name": "Formal Response / Rebuttal",
+      "category": "comms",
+      "doc": "tool-docsmith-06-everyday-comms-letters.md",
+      "description": "Structured reply to a dispute or complaint",
+      "mandatory_intake_questions": [
+        "Who are you writing to, and what did they claim or ask?",
+        "What is your reference (their letter, ticket, invoice, date)?",
+        "What are the facts that support your position, with evidence?",
+        "What outcome do you want, and by when?"
+      ],
+      "sections": [
+        {
+          "key": "acknowledgment_context",
+          "title": "Acknowledgment and Context",
+          "required": true,
+          "min_words": 25,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "point_by_point_facts",
+          "title": "Point-by-Point Facts",
+          "required": true,
+          "min_words": 8,
+          "table": true,
+          "columns": [
+            "Claim",
+            "Fact",
+            "Evidence"
+          ]
+        },
+        {
+          "key": "requested_resolution",
+          "title": "Requested Resolution",
+          "required": true,
+          "min_words": 20,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "deadline_next_steps",
+          "title": "Deadline and Next Steps",
+          "required": true,
+          "min_words": 20,
+          "table": false,
+          "columns": []
+        }
+      ],
+      "limits": {
+        "min_total_words": 120,
+        "max_total_words": 900
+      }
+    },
+    "demand_notice_letter": {
+      "name": "Demand Notice Letter",
+      "category": "comms",
+      "doc": "tool-docsmith-06-everyday-comms-letters.md",
+      "description": "Formal notice with facts, breach, and cure deadline",
+      "mandatory_intake_questions": [
+        "Who are the parties and what is the contract or account reference?",
+        "What are the facts, in date order, with evidence?",
+        "What specific obligation has been breached?",
+        "What remedy do you require, and by what date?"
+      ],
+      "sections": [
+        {
+          "key": "parties_reference",
+          "title": "Parties and Reference",
+          "required": true,
+          "min_words": 20,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "statement_of_facts",
+          "title": "Statement of Facts",
+          "required": true,
+          "min_words": 8,
+          "table": true,
+          "columns": [
+            "Date",
+            "Event",
+            "Evidence"
+          ]
+        },
+        {
+          "key": "specific_breach",
+          "title": "Specific Breach",
+          "required": true,
+          "min_words": 30,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "required_remedy_deadline",
+          "title": "Required Remedy and Deadline",
+          "required": true,
+          "min_words": 6,
+          "table": true,
+          "columns": [
+            "Remedy",
+            "Deadline"
+          ]
+        }
+      ],
+      "limits": {
+        "min_total_words": 120,
+        "max_total_words": 900
+      }
+    },
+    "cover_letter": {
+      "name": "Cover Letter",
+      "category": "comms",
+      "doc": "tool-docsmith-06-everyday-comms-letters.md",
+      "description": "Targeted role pitch with quantified fit",
+      "mandatory_intake_questions": [
+        "What is the role, company, and where did you see it?",
+        "What are your two or three most relevant achievements, with numbers?",
+        "What about the company or mission do you actually care about?",
+        "Who is the letter addressed to, and what is the ask?"
+      ],
+      "sections": [
+        {
+          "key": "hook_role_fit",
+          "title": "Hook and Role Fit",
+          "required": true,
+          "min_words": 35,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "quantified_achievements",
+          "title": "Quantified Achievements",
+          "required": true,
+          "min_words": 12,
+          "table": true,
+          "columns": [
+            "Achievement",
+            "Metric",
+            "Relevance"
+          ]
+        },
+        {
+          "key": "company_mission_alignment",
+          "title": "Company and Mission Alignment",
+          "required": true,
+          "min_words": 35,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "call_to_action",
+          "title": "Call to Action",
+          "required": true,
+          "min_words": 15,
+          "table": false,
+          "columns": []
+        }
+      ],
+      "limits": {
+        "min_total_words": 150,
+        "max_total_words": 800
+      }
+    },
+    "executive_memo_email": {
+      "name": "Executive Memo / Email",
+      "category": "comms",
+      "doc": "tool-docsmith-06-everyday-comms-letters.md",
+      "description": "BLUF memo with context and owned action items",
+      "mandatory_intake_questions": [
+        "What is the single most important sentence?",
+        "What data or context supports it?",
+        "What decision or action is needed, from whom, by when?"
+      ],
+      "sections": [
+        {
+          "key": "bluf",
+          "title": "BLUF — Bottom Line Up Front",
+          "required": true,
+          "min_words": 25,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "key_context_data",
+          "title": "Key Context and Data",
+          "required": true,
+          "min_words": 10,
+          "table": true,
+          "columns": [
+            "Item",
+            "Value",
+            "Source"
+          ]
+        },
+        {
+          "key": "decision_needed",
+          "title": "Decision Needed",
+          "required": true,
+          "min_words": 8,
+          "table": true,
+          "columns": [
+            "Decision",
+            "Owner",
+            "Deadline"
+          ]
+        }
+      ],
+      "limits": {
+        "min_total_words": 100,
+        "max_total_words": 700
+      }
+    },
+    "offer_resignation_letter": {
+      "name": "Offer / Resignation Letter",
+      "category": "comms",
+      "doc": "tool-docsmith-06-everyday-comms-letters.md",
+      "description": "Clean employment transition or offer acceptance",
+      "mandatory_intake_questions": [
+        "What is the role and the effective date?",
+        "What are the key terms (compensation, start date, notice period)?",
+        "What is the transition plan, and who takes over what?"
+      ],
+      "sections": [
+        {
+          "key": "role_effective_date",
+          "title": "Role and Effective Date",
+          "required": true,
+          "min_words": 25,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "key_terms_transition",
+          "title": "Key Terms and Transition",
+          "required": true,
+          "min_words": 10,
+          "table": true,
+          "columns": [
+            "Item",
+            "Detail"
+          ]
+        },
+        {
+          "key": "appreciation_signoff",
+          "title": "Appreciation and Sign-off",
+          "required": true,
+          "min_words": 25,
+          "table": false,
+          "columns": []
+        }
+      ],
+      "limits": {
+        "min_total_words": 100,
+        "max_total_words": 600
+      }
+    },
+    "structured_essay_brief": {
+      "name": "Structured Essay / Brief",
+      "category": "comms",
+      "doc": "tool-docsmith-06-everyday-comms-letters.md",
+      "description": "Thesis-driven argument with evidence and rebuttal",
+      "mandatory_intake_questions": [
+        "What is your thesis, in one sentence?",
+        "What are the strongest arguments for it, and what evidence supports each?",
+        "What is the strongest objection, and how do you answer it?",
+        "What is the conclusion or call to action?"
+      ],
+      "sections": [
+        {
+          "key": "hook_thesis",
+          "title": "Hook and Thesis Statement",
+          "required": true,
+          "min_words": 45,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "supporting_arguments",
+          "title": "Supporting Arguments",
+          "required": true,
+          "min_words": 12,
+          "table": true,
+          "columns": [
+            "Argument",
+            "Evidence",
+            "Strength"
+          ]
+        },
+        {
+          "key": "counterargument_rebuttal",
+          "title": "Counterargument and Rebuttal",
+          "required": true,
+          "min_words": 55,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "synthesis_conclusion",
+          "title": "Synthesis Conclusion",
+          "required": true,
+          "min_words": 45,
+          "table": false,
+          "columns": []
+        }
+      ],
+      "limits": {
+        "min_total_words": 350,
+        "max_total_words": 2500
+      }
+    },
+    "lab_report": {
+      "name": "Lab Report",
+      "category": "education",
+      "doc": "tool-docsmith-07-education.md",
+      "description": "Question, hypothesis, method, observations, conclusion",
+      "mandatory_intake_questions": [
+        "What question is the experiment trying to answer?",
+        "What do you predict will happen, and why?",
+        "What did you actually do, step by step, and with what equipment?",
+        "What did you observe or measure — the real numbers, not the expected ones?",
+        "Did the result match the prediction?"
+      ],
+      "sections": [
+        {
+          "key": "question",
+          "title": "Question",
+          "required": true,
+          "min_words": 6,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "hypothesis",
+          "title": "Hypothesis",
+          "required": true,
+          "min_words": 12,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "materials",
+          "title": "Materials",
+          "required": true,
+          "min_words": 6,
+          "table": true,
+          "columns": [
+            "Item",
+            "Quantity",
+            "Notes"
+          ]
+        },
+        {
+          "key": "method",
+          "title": "Method",
+          "required": true,
+          "min_words": 10,
+          "table": true,
+          "columns": [
+            "Step",
+            "What Was Done"
+          ]
+        },
+        {
+          "key": "observations",
+          "title": "Observations and Data",
+          "required": true,
+          "min_words": 6,
+          "table": true,
+          "columns": [
+            "Measurement",
+            "Value",
+            "Unit",
+            "Notes"
+          ]
+        },
+        {
+          "key": "analysis",
+          "title": "Analysis",
+          "required": true,
+          "min_words": 25,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "conclusion",
+          "title": "Conclusion",
+          "required": true,
+          "min_words": 20,
+          "table": false,
+          "columns": []
+        }
+      ],
+      "limits": {
+        "min_total_words": 120,
+        "max_total_words": 900
+      }
+    },
+    "book_report": {
+      "name": "Book Report",
+      "category": "education",
+      "doc": "tool-docsmith-07-education.md",
+      "description": "Summary, characters, themes, personal response",
+      "mandatory_intake_questions": [
+        "What book and author, and when was it published?",
+        "What happens in the story, in your own words?",
+        "Who are the main characters and what are they like?",
+        "What themes does the book deal with?",
+        "What did you think of it, and why?"
+      ],
+      "sections": [
+        {
+          "key": "book_details",
+          "title": "Book and Author",
+          "required": true,
+          "min_words": 8,
+          "table": true,
+          "columns": [
+            "Field",
+            "Detail"
+          ]
+        },
+        {
+          "key": "summary",
+          "title": "Summary",
+          "required": true,
+          "min_words": 40,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "characters",
+          "title": "Characters",
+          "required": true,
+          "min_words": 8,
+          "table": true,
+          "columns": [
+            "Character",
+            "Description",
+            "Role in the Story"
+          ]
+        },
+        {
+          "key": "themes",
+          "title": "Themes",
+          "required": true,
+          "min_words": 30,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "personal_response",
+          "title": "Personal Response",
+          "required": true,
+          "min_words": 30,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "recommendation",
+          "title": "Recommendation",
+          "required": true,
+          "min_words": 15,
+          "table": false,
+          "columns": []
+        }
+      ],
+      "limits": {
+        "min_total_words": 140,
+        "max_total_words": 900
+      }
+    },
+    "research_paper": {
+      "name": "Research Paper",
+      "category": "education",
+      "doc": "tool-docsmith-07-education.md",
+      "description": "Thesis, background, arguments with sources, conclusion",
+      "mandatory_intake_questions": [
+        "What is your thesis, in one sentence?",
+        "What background does the reader need to follow your argument?",
+        "What are your main arguments, and what evidence supports each?",
+        "What sources are you using (title, author, where it was found)?",
+        "What is your conclusion?"
+      ],
+      "sections": [
+        {
+          "key": "introduction_thesis",
+          "title": "Introduction and Thesis",
+          "required": true,
+          "min_words": 40,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "background",
+          "title": "Background",
+          "required": true,
+          "min_words": 40,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "arguments",
+          "title": "Arguments",
+          "required": true,
+          "min_words": 10,
+          "table": true,
+          "columns": [
+            "Argument",
+            "Evidence",
+            "Source"
+          ]
+        },
+        {
+          "key": "sources",
+          "title": "Sources",
+          "required": true,
+          "min_words": 8,
+          "table": true,
+          "columns": [
+            "Source",
+            "Author",
+            "Used For"
+          ]
+        },
+        {
+          "key": "conclusion",
+          "title": "Conclusion",
+          "required": true,
+          "min_words": 30,
+          "table": false,
+          "columns": []
+        }
+      ],
+      "limits": {
+        "min_total_words": 200,
+        "max_total_words": 1500
+      }
+    },
+    "presentation_outline": {
+      "name": "Presentation Outline",
+      "category": "education",
+      "doc": "tool-docsmith-07-education.md",
+      "description": "Slide-by-slide outline with speaker notes and sources",
+      "mandatory_intake_questions": [
+        "What is the presentation about, and who is the audience?",
+        "What are the three to five key points?",
+        "How many slides, and what goes on each one?",
+        "What should you say that is not on the slides?",
+        "Where did the information come from?"
+      ],
+      "sections": [
+        {
+          "key": "purpose",
+          "title": "Title and Purpose",
+          "required": true,
+          "min_words": 15,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "key_points",
+          "title": "Key Points",
+          "required": true,
+          "min_words": 6,
+          "table": true,
+          "columns": [
+            "Point",
+            "Why It Matters"
+          ]
+        },
+        {
+          "key": "slide_outline",
+          "title": "Slide Outline",
+          "required": true,
+          "min_words": 6,
+          "table": true,
+          "columns": [
+            "Slide",
+            "Title",
+            "Content"
+          ]
+        },
+        {
+          "key": "speaker_notes",
+          "title": "Speaker Notes",
+          "required": true,
+          "min_words": 30,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "sources",
+          "title": "Sources",
+          "required": true,
+          "min_words": 6,
+          "table": true,
+          "columns": [
+            "Source",
+            "Used For"
+          ]
+        }
+      ],
+      "limits": {
+        "min_total_words": 110,
+        "max_total_words": 700
+      }
+    },
+    "short_answer": {
+      "name": "Short Answer",
+      "category": "education",
+      "doc": "tool-docsmith-07-education.md",
+      "description": "A single question answered fully, with working shown",
+      "mandatory_intake_questions": [
+        "What exactly is the question being asked?",
+        "What is the answer?",
+        "How did you work it out?",
+        "Why is that the right answer?"
+      ],
+      "sections": [
+        {
+          "key": "question",
+          "title": "Question",
+          "required": true,
+          "min_words": 6,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "answer",
+          "title": "Answer",
+          "required": true,
+          "min_words": 4,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "working",
+          "title": "Working",
+          "required": true,
+          "min_words": 8,
+          "table": false,
+          "columns": []
+        },
+        {
+          "key": "explanation",
+          "title": "Why This Is Right",
+          "required": true,
+          "min_words": 15,
+          "table": false,
+          "columns": []
+        }
+      ],
+      "limits": {
+        "min_total_words": 45,
+        "max_total_words": 300
+      }
+    }
+  }
+}

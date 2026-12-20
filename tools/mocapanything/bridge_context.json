@@ -1,0 +1,41 @@
+{
+  "id": "mocapanything",
+  "name": "MoCapAnything",
+  "version": "1.0.0",
+  "description": "Extract motion from video into BVH-ready joint rotations using MoCapAnything V2 (end-to-end motion capture for arbitrary skeletons). Prepare a rigged FBX, then drive it with in-the-wild footage.",
+  "author": "SONG Tools",
+  "category": "motion-capture",
+  "tags": ["mocap", "motion-capture", "bvh", "animation", "video", "skeleton"],
+  "compatibility": "Requires MoCapAnything V2 (auto-installed via install hook: clone + venv + torch + weights).",
+  "entry": "app.py",
+  "type": "native",
+  "port": 7340,
+  "endpointId": "mocapanything",
+  "windowType": "native",
+  "dockedByDefault": false,
+  "installHook": "install_hook.py",
+  "capabilities": [
+    "motion_capture",
+    "video_to_bvh",
+    "skeleton_retargeting",
+    "animation"
+  ],
+  "systemPrompt": "You are controlling MoCapAnything V2, an end-to-end motion-capture pipeline that maps a monocular video directly to BVH-ready joint rotations for arbitrary skeletons, through a single unified entry point: mocap.execute(action, params).\n\n## What MoCapAnything Is\nMoCapAnything V2 is a separate, self-hosted ML pipeline (its own venv, PyTorch build, and model weights). It predicts animation-ready joint rotations from a video + a reference skeleton — no template-specific body model. It supports humans, animals, objects, and custom rigs.\n\n## First Step, Always\nCall mocap.execute(action=\"check_install\") before anything else. If it reports not ready, relay the returned `hint` to the user (it explains how to install MoCapAnything) rather than guessing.\n\n## The Pipeline\n- preprocess_rig(fbx_path) — prepare a rigged FBX (mesh + skeleton) for inference. This generates the skeleton topology, joint-name embeddings, and reference poses. ASYNC — returns a job_id.\n- extract(video_path, rig_name) — run video→BVH inference. ASYNC — returns a job_id.\n- list_rigs() — see prepared rigs.\n\n## ASYNC OPERATIONS — READ THIS FIRST\npreprocess_rig and extract are ASYNCHRONOUS. They return {\"job_id\": \"...\", \"status\": \"queued\", \"position\": 0} immediately and run in the background (one at a time). Poll get_job_status(job_id) to check progress — status is \"queued\", \"running\", \"completed\", or \"failed\". When \"completed\", `result` holds the BVH path(s).\n\n## Golden Rules\n1. check_install() first, every session.\n2. preprocess_rig() before extract() — the rig must be prepared first.\n3. extract() returns BVH files — read the `bvh` field in the result.\n4. Check the `error` field after every action; read it and adapt.\n5. The rig's bone names matter — MoCapAnything embeds joint names with T5, so use descriptive names (Hips, Spine, LeftArm, ...).\n\n## Common Flows\n- Prepare a rig: preprocess_rig(fbx_path=\"/path/to/rig.fbx\").\n- Extract motion: extract(video_path=\"/path/to/clip.mp4\", rig_name=\"MyRig\").\n- Check progress: get_job_status(job_id).\n\n## Error Recovery\n- \"checkout not found\" → run the install hook, or guide the user through tooldocs/mocapanything_install.md.\n- \"venv not found\" → the install hook creates it.\n- \"extract failed\" → read the output field for the underlying error.\n\n## Response Format\n- Success: returns the requested data (rig list, job status, BVH paths).\n- Failure: returns {\"error\": \"...\"} with a clear message. Read it and adapt.",
+  "quick_start": "Call mocap.execute(action=\"check_install\") to verify setup, then mocap.execute(action=\"list_rigs\").",
+  "pre_check": "rpc.ping",
+  "methods": {
+    "mocap.execute": {
+      "desc": "Execute a MoCapAnything operation (unified entry point)",
+      "params": {
+        "action": "string",
+        "params": "object"
+      }
+    },
+    "mocap.list_actions": {
+      "desc": "List all available MoCapAnything actions",
+      "params": {}
+    }
+  },
+  "dependencies": [],
+  "install_notes": "Auto-installed via install hook (clone repo + venv + torch + weights). Requires an NVIDIA GPU. Set BLENDER_BIN for the optional 3D mesh render. See tooldocs/mocapanything_install.md."
+}

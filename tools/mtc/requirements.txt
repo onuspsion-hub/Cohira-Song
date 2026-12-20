@@ -1,0 +1,5 @@
+# MTC SONG Tool — Python Dependencies
+#
+# This tool drives MTC (TradeWars 2002 helper) over its native JSON-RPC 2.0
+# server. The only third-party dependency is `websockets` for the event client.
+websockets>=12.0

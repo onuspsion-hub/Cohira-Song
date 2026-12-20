@@ -1,0 +1,5 @@
+# Audacity SONG Tool — Python Dependencies
+#
+# This tool drives Audacity over its named pipe (mod-script-pipe) using only the
+# Python standard library (os, sys, select, asyncio, json). No external pip
+# packages are required.

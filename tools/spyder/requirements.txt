@@ -1,0 +1,11 @@
+# Spyder SONG Tool — Python Dependencies
+#
+# This tool runs INSIDE Spyder's Python environment (the spyder-runtime conda
+# env), which already has Spyder, qtpy, and jupyter_client. The launcher
+# (app.py) and install hook (install_plugin.py) use only the Python standard
+# library, so SONG's shared venv needs NO extra packages.
+#
+# The bridge plugin (spyder_song_bridge/) is pip-installed into Spyder's env by
+# install_plugin.py during .songtool installation — it is NOT installed here.
+#
+# No external pip packages are required.

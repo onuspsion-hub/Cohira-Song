@@ -1,0 +1,17 @@
+# DocSmith — Python dependencies
+#
+# One dependency. Deliberately.
+#
+# python-docx is the only third-party package: it pulls lxml (a C extension)
+# and typing_extensions. Everything else in DocSmith — the JSON-RPC server, the
+# schema validator, the HTML renderer, the Markdown renderer, path handling —
+# is Python standard library.
+#
+# No PDF libraries (weasyprint, wkhtmltopdf, pycairo): they break on Windows
+# paths and have no Android ARM64 wheels. format="html" + the browser's own
+# print-to-PDF covers that need without shipping anything.
+#
+# python-docx is imported lazily and is OPTIONAL at runtime: if it (or lxml)
+# cannot be installed, DocSmith still starts, and format="docx" returns a
+# structured error pointing at format="html" instead of crashing.
+python-docx>=1.1.0

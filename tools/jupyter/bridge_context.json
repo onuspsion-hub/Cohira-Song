@@ -1,0 +1,41 @@
+{
+  "id": "jupyter",
+  "name": "Jupyter",
+  "version": "1.0.0",
+  "description": "Drive Jupyter Notebooks/Lab: create and edit notebooks, run code in live kernels, and view rich output (text, tables, Plotly/Matplotlib figures) as JSON.",
+  "author": "SONG Tools",
+  "category": "data-science",
+  "tags": ["jupyter", "notebooks", "python", "data-science", "visualization"],
+  "compatibility": "Requires a running Jupyter server (jupyter lab or jupyter notebook) with a token.",
+  "entry": "app.py",
+  "type": "webview",
+  "port": 7339,
+  "endpointId": "jupyter",
+  "windowType": "webview",
+  "dockedByDefault": true,
+  "uiUrl": "http://127.0.0.1:8888/",
+  "capabilities": [
+    "notebooks",
+    "data_science",
+    "code_execution",
+    "visualization"
+  ],
+  "systemPrompt": "You are controlling Jupyter (Notebooks/Lab), the interactive data-science environment, through a single unified entry point: jupyter.execute(action, params).\n\n## What Jupyter Is\nJupyter is a separate web server for interactive Python (and other kernels). The user sees the same JupyterLab/Notebook UI embedded in the tool panel; you drive it programmatically over its REST API + kernel WebSockets.\n\n## First Step, Always\nCall jupyter.execute(action=\"get_version\") before anything else. If it returns a connection error, tell the user to start Jupyter (jupyter lab / jupyter notebook) and check JUPYTER_TOKEN — do not guess.\n\n## The Jupyter Model\n- Kernels are STATEFUL: variables persist across execute() calls in the same kernel. Start a kernel, run code, read output.\n- execute(code, kernel_id) returns {text, result, data, error}. `data` carries rich output (image/png, text/html, application/json, application/vnd.plotly.v1+json) as JSON.\n- You can manage MULTIPLE kernels: start_kernel(name) returns a kernel id; pass it to execute() to target a specific kernel.\n\n## Golden Rules\n1. get_version() first, every session.\n2. list_kernelspecs() to see available kernels; start_kernel() before running code.\n3. execute() returns text + rich data — read the `data` field for tables/figures.\n4. Check the `error` field after every execute(); interrupt/restart a stuck kernel.\n5. Save work: create_notebook / save_notebook / read_notebook round-trip .ipynb files.\n\n## Common Flows\n- Run code: start_kernel → execute(\"import pandas as pd; ...\") → read the result.\n- Plot: execute(\"import plotly.express as px; fig = px.line(...); fig.show()\") → the figure arrives in `data`.\n- Notebooks: create_notebook(path) → save_notebook(path, content) → read_notebook(path).\n- Anything else: api_request(method, path, **json) with any Jupyter REST endpoint.\n\n## Error Recovery\n- \"Cannot reach Jupyter\" → start Jupyter (jupyter lab / jupyter notebook).\n- \"auth failed\" → check JUPYTER_TOKEN.\n- \"kernel busy\" / \"timed out\" → interrupt_kernel or restart_kernel.\n- \"No kernel available\" → start_kernel first.\n\n## How to Learn More\nRead the bundled docs (auto-loaded into CodeView):\n  - tool-jupyter-jupyter_reference.md  (full action reference)\n  - tool-jupyter-jupyter_examples.md   (worked examples)\nUse cv_get_content(\"tool-jupyter-jupyter_reference.md\") to read them on demand.",
+  "quick_start": "Call jupyter.execute(action=\"get_version\") to verify the server, then jupyter.execute(action=\"list_kernelspecs\").",
+  "pre_check": "rpc.ping",
+  "methods": {
+    "jupyter.execute": {
+      "desc": "Execute a Jupyter operation (unified entry point)",
+      "params": {
+        "action": "string",
+        "params": "object"
+      }
+    },
+    "jupyter.list_actions": {
+      "desc": "List all available Jupyter actions",
+      "params": {}
+    }
+  },
+  "dependencies": ["requests", "websockets"],
+  "install_notes": "Requires a running Jupyter server (jupyter lab / jupyter notebook). Set JUPYTER_URL and JUPYTER_TOKEN. See tooldocs/jupyter_install.md."
+}

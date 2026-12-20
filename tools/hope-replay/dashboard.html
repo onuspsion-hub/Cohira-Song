@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HOPE Replay Buffer</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #171a21;
+    --panel-2: #1e222b;
+    --border: #2a2f3a;
+    --text: #e6e8ee;
+    --muted: #8b93a3;
+    --accent: #7c5cff;
+    --accent-2: #4cc2ff;
+    --good: #3ddc84;
+    --warn: #ffb454;
+    --bad: #ff5c7a;
+    --mono: "SFMono-Regular", "JetBrains Mono", "Fira Code", Consolas, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-size: 14px;
+    line-height: 1.5;
+    padding: 20px;
+    min-height: 100vh;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .title {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .logo {
+    width: 34px; height: 34px;
+    border-radius: 9px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 700; font-size: 16px; color: #fff;
+  }
+  h1 { font-size: 18px; font-weight: 600; }
+  .subtitle { color: var(--muted); font-size: 12px; }
+  .status-pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 4px 12px; border-radius: 999px;
+    font-size: 12px; font-weight: 500;
+    background: var(--panel-2); border: 1px solid var(--border);
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .dot.online { background: var(--good); box-shadow: 0 0 8px var(--good); }
+  .dot.offline { background: var(--bad); }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+  }
+  .stat .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  .stat .value { font-size: 28px; font-weight: 700; margin-top: 4px; font-family: var(--mono); }
+  .stat .value.high { color: var(--accent-2); }
+  .stat .value.good { color: var(--good); }
+
+  .section { margin-bottom: 20px; }
+  .section h2 {
+    font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em;
+    color: var(--muted); margin-bottom: 10px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .section h2 .count { color: var(--accent-2); }
+
+  .turn {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-bottom: 8px;
+  }
+  .turn .meta {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    font-size: 11px; color: var(--muted); margin-bottom: 6px;
+  }
+  .badge {
+    padding: 1px 8px; border-radius: 5px; font-size: 10px; font-weight: 600;
+    font-family: var(--mono);
+  }
+  .badge.verbatim { background: rgba(124,92,255,.18); color: #b9a6ff; }
+  .badge.summarized { background: rgba(139,147,163,.15); color: var(--muted); }
+  .badge.delta { background: rgba(76,194,255,.15); color: var(--accent-2); }
+  .badge.delta.hot { background: rgba(255,92,122,.18); color: var(--bad); }
+  .del-btn {
+    margin-left: auto;
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    border-radius: 6px;
+    padding: 0 8px;
+    font-size: 12px;
+    line-height: 20px;
+    cursor: pointer;
+    transition: all .15s ease;
+  }
+  .del-btn:hover { border-color: var(--bad); color: var(--bad); }
+  .turn .q { color: var(--text); font-weight: 500; margin-bottom: 4px; }
+  .turn .a { color: var(--muted); font-size: 13px; }
+  .turn .a .label { color: var(--accent-2); font-size: 11px; font-weight: 600; }
+
+  .empty {
+    color: var(--muted); text-align: center; padding: 24px;
+    background: var(--panel); border: 1px dashed var(--border); border-radius: 10px;
+  }
+
+  .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 20px; }
+  button {
+    background: var(--panel-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 9px 16px;
+    font-size: 13px; font-weight: 500;
+    cursor: pointer;
+    transition: all .15s ease;
+  }
+  button:hover { border-color: var(--accent); }
+  button.primary {
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    border: none; color: #fff; font-weight: 600;
+  }
+  button.primary:hover { filter: brightness(1.1); }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+
+  .train-status {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-bottom: 20px;
+    display: none;
+  }
+  .train-status.visible { display: block; }
+  .train-status .bar {
+    height: 6px; background: var(--panel-2); border-radius: 3px; overflow: hidden; margin-top: 8px;
+  }
+  .train-status .bar .fill {
+    height: 100%; width: 0%;
+    background: linear-gradient(90deg, var(--accent), var(--accent-2));
+    border-radius: 3px; transition: width .3s ease;
+  }
+  .mono { font-family: var(--mono); }
+  .muted { color: var(--muted); }
+  .small { font-size: 12px; }
+
+  .settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .field input, .field select {
+    background: var(--panel-2); color: var(--text);
+    border: 1px solid var(--border); border-radius: 8px;
+    padding: 8px 10px; font-size: 13px; font-family: var(--mono);
+  }
+  .field input:focus, .field select:focus { outline: none; border-color: var(--accent); }
+  .field .hint { font-size: 11px; color: var(--muted); }
+  .seg { display: flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .seg button {
+    flex: 1; border: none; border-radius: 0; background: var(--panel-2);
+    padding: 8px 12px; font-size: 13px; font-weight: 500;
+  }
+  .seg button.active { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; }
+  .save-note { font-size: 12px; color: var(--good); margin-left: 10px; opacity: 0; transition: opacity .3s; }
+  .save-note.show { opacity: 1; }
+  /* Chat window */
+  .chat {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    display: flex;
+    flex-direction: column;
+    height: 420px;
+    overflow: hidden;
+  }
+  .chat .chat-head {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 8px;
+    font-weight: 600; font-size: 13px;
+  }
+  .chat .chat-head .sub { color: var(--muted); font-weight: 400; font-size: 12px; }
+  .chat .chat-body {
+    flex: 1; overflow-y: auto; padding: 16px;
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .msg { max-width: 80%; padding: 10px 14px; border-radius: 12px; font-size: 13px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
+  .msg.user { align-self: flex-end; background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; border-bottom-right-radius: 4px; }
+  .msg.model { align-self: flex-start; background: var(--panel-2); border: 1px solid var(--border); border-bottom-left-radius: 4px; }
+  .msg.model .who { color: var(--accent-2); font-size: 11px; font-weight: 600; margin-bottom: 4px; }
+  .msg.error { align-self: flex-start; background: rgba(255,92,122,.12); border: 1px solid var(--bad); color: var(--bad); }
+  .chat .chat-input {
+    display: flex; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--border);
+  }
+  .chat .chat-input textarea {
+    flex: 1; background: var(--panel-2); color: var(--text);
+    border: 1px solid var(--border); border-radius: 8px;
+    padding: 10px 12px; font-size: 13px; font-family: inherit;
+    resize: none; height: 44px; line-height: 1.4;
+  }
+  .chat .chat-input textarea:focus { outline: none; border-color: var(--accent); }
+  .chat .chat-input button { height: 44px; }
+  .typing { color: var(--muted); font-size: 12px; font-style: italic; align-self: flex-start; }
+
+</style>
+</head>
+<body>
+  <header>
+    <div class="title">
+      <div class="logo">H</div>
+      <div>
+        <h1>HOPE Replay Buffer</h1>
+        <div class="subtitle">Nested learning · semantic correction deltas · dream training</div>
+      </div>
+    </div>
+    <div class="status-pill"><span class="dot" id="statusDot"></span><span id="statusText">connecting…</span></div>
+  </header>
+
+  <div class="grid">
+    <div class="card stat"><div class="label">Total Turns</div><div class="value" id="statTurns">—</div></div>
+    <div class="card stat"><div class="label">Conversations</div><div class="value" id="statConvos">—</div></div>
+    <div class="card stat"><div class="label">High-Signal</div><div class="value high" id="statHigh">—</div></div>
+    <div class="card stat"><div class="label">Last Updated</div><div class="value small" id="statUpdated" style="font-size:14px;margin-top:10px;">—</div></div>
+  </div>
+
+  <div class="actions">
+    <button class="primary" id="btnDream">🌙 Dream Train</button>
+    <button id="btnRefresh">↻ Refresh</button>
+    <button id="btnClear">🗑 Clear Buffer</button>
+    <button id="btnCapture" class="primary">⏸ Capture: ON</button>
+  </div>
+
+  <div class="section">
+    <h2>Dream Generator Settings</h2>
+    <div class="card">
+      <div class="settings">
+        <div class="field">
+          <label>Generation Mode</label>
+          <div class="seg" id="modeSeg">
+            <button data-mode="code" id="modeCode">Code</button>
+            <button data-mode="model" id="modeModel">Model</button>
+          </div>
+          <div class="hint">Code = verbatim echo · Model = LLM information inversion</div>
+        </div>
+        <div class="field">
+          <label>Server URL</label>
+          <input id="genUrl" type="text" placeholder="http://192.168.5.90:8000/v1">
+        </div>
+        <div class="field">
+          <label>Model Name</label>
+          <input id="genModel" type="text" placeholder="Cold_Fusion_2">
+        </div>
+        <div class="field">
+          <label>Questions per turn</label>
+          <input id="genNum" type="number" min="1" max="10" value="3">
+        </div>
+        <div class="field">
+          <label>Max tokens</label>
+          <input id="genMaxTokens" type="number" min="100" max="4096" value="600">
+        </div>
+      </div>
+      <div style="margin-top:14px; display:flex; align-items:center;">
+        <button class="primary" id="btnSaveSettings">💾 Save Settings</button>
+        <span class="save-note" id="saveNote">saved ✓</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="train-status" id="trainStatus">
+    <div class="meta"><span class="badge delta">DREAM TRAINING</span> <span id="trainText" class="muted small">starting…</span></div>
+    <div class="bar"><div class="fill" id="trainFill"></div></div>
+  </div>
+
+
+  <div class="section">
+    <h2>Chat with HOPE</h2>
+    <div class="chat">
+      <div class="chat-head">💬 HOPE <span class="sub">— Qwen3.5-2B + fast memory</span></div>
+      <div class="chat-body" id="chatBody">
+        <div class="msg model"><div class="who">HOPE</div>Hi! I'm the HOPE model. Ask me anything.</div>
+      </div>
+      <div class="chat-input">
+        <textarea id="chatInput" placeholder="Type a message… (Enter to send, Shift+Enter for newline)"></textarea>
+        <button class="primary" id="btnSend">Send</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="section">
+    <h2>High-Signal Turns <span class="count" id="highCount"></span></h2>
+    <div id="highList"><div class="empty">No high-signal turns yet</div></div>
+  </div>
+
+  <div class="section">
+    <h2>Recent Turns <span class="count" id="recentCount"></span></h2>
+    <div id="recentList"><div class="empty">No turns logged yet</div></div>
+  </div>
+
+<script>
+const RPC = '/rpc';
+let rpcId = 0;
+let dreamPollTimer = null;
+
+function rpc(method, params = {}) {
+  return fetch(RPC, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: ++rpcId, method, params })
+  }).then(r => r.json()).then(r => {
+    if (r.error) throw new Error(r.error.message || JSON.stringify(r.error));
+    return r.result;
+  });
+}
+
+function execute(action, params = {}) {
+  return rpc('hope_replay.execute', { action, params });
+}
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+}
+
+function fmtTime(iso) {
+  if (!iso) return '—';
+  try {
+    const d = new Date(iso);
+    return d.toLocaleString();
+  } catch { return iso; }
+}
+
+function deltaBadge(d) {
+  const v = Number(d) || 0;
+  const cls = v > 0.3 ? 'delta hot' : 'delta';
+  return `<span class="badge ${cls}">Δ ${v.toFixed(3)}</span>`;
+}
+
+function renderTurn(t) {
+  const resp = t.response || {};
+  const turn = t.turn || {};
+  const q = turn.content || '(no content)';
+  const a = resp.final_response || resp.initial_response || '';
+  const tier = t.log_tier || 'summarized';
+  const delta = resp.correction_delta ?? 0;
+  const id = t.id || '';
+  return `<div class="turn">
+    <div class="meta">
+      <span class="badge ${tier}">${tier}</span>
+      ${deltaBadge(delta)}
+      <span>turn #${t.turn_index ?? '?'}</span>
+      <span>${fmtTime(t.timestamp)}</span>
+      ${id ? `<button class="del-btn" data-id="${esc(id)}" title="Remove this entry">✕</button>` : ''}
+    </div>
+    <div class="q">${esc(q)}</div>
+    ${a ? `<div class="a"><span class="label">final →</span> ${esc(a)}</div>` : ''}
+  </div>`;
+}
+
+function setStatus(online) {
+  const dot = document.getElementById('statusDot');
+  const txt = document.getElementById('statusText');
+  if (online) { dot.className = 'dot online'; txt.textContent = 'connected'; }
+  else { dot.className = 'dot offline'; txt.textContent = 'offline'; }
+}
+
+async function refresh() {
+  try {
+    const [stats, recent, high] = await Promise.all([
+      execute('get_stats'),
+      execute('get_recent', { limit: 20 }),
+      execute('get_high_signal', { threshold: 0.15, limit: 20 })
+    ]);
+    setStatus(true);
+
+    document.getElementById('statTurns').textContent = stats.total_turns ?? 0;
+    document.getElementById('statConvos').textContent = stats.total_conversations ?? 0;
+    document.getElementById('statHigh').textContent = stats.high_signal_turns ?? 0;
+    document.getElementById('statUpdated').textContent = fmtTime(stats.last_updated);
+
+    const highList = document.getElementById('highList');
+    const highArr = Array.isArray(high) ? high : [];
+    document.getElementById('highCount').textContent = highArr.length ? `(${highArr.length})` : '';
+    highList.innerHTML = highArr.length ? highArr.map(renderTurn).join('') : '<div class="empty">No high-signal turns yet</div>';
+
+    const recentList = document.getElementById('recentList');
+    const recentArr = Array.isArray(recent) ? recent : [];
+    document.getElementById('recentCount').textContent = recentArr.length ? `(${recentArr.length})` : '';
+    recentList.innerHTML = recentArr.length ? recentArr.map(renderTurn).join('') : '<div class="empty">No turns logged yet</div>';
+  } catch (e) {
+    setStatus(false);
+    console.error('refresh failed', e);
+  }
+}
+
+async function pollDream() {
+  try {
+    const s = await execute('dream_status');
+    const el = document.getElementById('trainStatus');
+    if (s && s.running) {
+      el.classList.add('visible');
+      document.getElementById('trainText').textContent = s.message || 'training…';
+      const pct = s.progress != null ? s.progress : 0;
+      document.getElementById('trainFill').style.width = pct + '%';
+    } else {
+      el.classList.remove('visible');
+      if (s && s.result) {
+        const r = s.result;
+        if (r.status === 'complete') {
+          document.getElementById('trainText').textContent = `done — ${r.turns_used} turns, ${r.steps} steps, avg loss ${r.avg_loss}`;
+        } else if (r.status === 'skipped') {
+          document.getElementById('trainText').textContent = `skipped — ${r.reason || 'no high-signal turns'}`;
+        }
+        el.classList.add('visible');
+        document.getElementById('trainFill').style.width = '100%';
+        setTimeout(() => el.classList.remove('visible'), 5000);
+      }
+      if (dreamPollTimer) { clearInterval(dreamPollTimer); dreamPollTimer = null; }
+    }
+  } catch (e) { /* ignore */ }
+}
+
+document.getElementById('btnDream').addEventListener('click', async () => {
+  const btn = document.getElementById('btnDream');
+  btn.disabled = true;
+  try {
+    const r = await execute('dream', { max_turns: 50, steps: 100 });
+    if (r && r.status === 'started') {
+      document.getElementById('trainStatus').classList.add('visible');
+      document.getElementById('trainText').textContent = 'starting…';
+      if (dreamPollTimer) clearInterval(dreamPollTimer);
+      dreamPollTimer = setInterval(pollDream, 1000);
+    } else if (r && r.status === 'skipped') {
+      document.getElementById('trainText').textContent = `skipped — ${r.reason || 'no high-signal turns'}`;
+      document.getElementById('trainStatus').classList.add('visible');
+      setTimeout(() => document.getElementById('trainStatus').classList.remove('visible'), 5000);
+    }
+  } catch (e) {
+    document.getElementById('trainText').textContent = 'error: ' + e.message;
+    document.getElementById('trainStatus').classList.add('visible');
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+document.getElementById('btnRefresh').addEventListener('click', refresh);
+
+document.getElementById('btnClear').addEventListener('click', async () => {
+  if (!confirm('Clear the entire replay buffer?')) return;
+  try {
+    await execute('clear');
+    await refresh();
+  } catch (e) { console.error(e); }
+});
+
+// ---- Capture toggle ----
+let captureEnabled = true;
+
+function setCaptureUI(on) {
+  captureEnabled = on;
+  const btn = document.getElementById('btnCapture');
+  if (on) {
+    btn.textContent = '⏸ Capture: ON';
+    btn.classList.add('primary');
+  } else {
+    btn.textContent = '▶ Capture: OFF';
+    btn.classList.remove('primary');
+  }
+}
+
+async function loadCapture() {
+  try {
+    const s = await execute('get_settings');
+    setCaptureUI(s && s.capture_enabled !== false);
+  } catch (e) { console.error('loadCapture failed', e); }
+}
+
+document.getElementById('btnCapture').addEventListener('click', async () => {
+  const next = !captureEnabled;
+  try {
+    await execute('set_settings', { capture_enabled: next });
+    setCaptureUI(next);
+  } catch (e) {
+    alert('Failed to toggle capture: ' + e.message);
+  }
+});
+
+// ---- Per-turn delete (event delegation) ----
+document.addEventListener('click', async (e) => {
+  const btn = e.target.closest('.del-btn');
+  if (!btn) return;
+  const id = btn.getAttribute('data-id');
+  if (!id) return;
+  if (!confirm('Remove this entry from the replay buffer?')) return;
+  try {
+    const r = await execute('remove_turn', { id });
+    if (r && r.error) { alert('Remove failed: ' + r.error); return; }
+    await refresh();
+  } catch (err) {
+    alert('Remove failed: ' + err.message);
+  }
+});
+
+// ---- Settings ----
+let currentMode = 'code';
+
+function setModeUI(mode) {
+  currentMode = mode;
+  document.getElementById('modeCode').classList.toggle('active', mode === 'code');
+  document.getElementById('modeModel').classList.toggle('active', mode === 'model');
+}
+
+async function loadSettings() {
+  try {
+    const s = await execute('get_settings');
+    const g = (s && s.generator) || {};
+    setModeUI(g.mode || 'code');
+    document.getElementById('genUrl').value = g.url || '';
+    document.getElementById('genModel').value = g.model || '';
+    document.getElementById('genNum').value = g.num_questions ?? 3;
+    document.getElementById('genMaxTokens').value = g.max_tokens ?? 600;
+  } catch (e) { console.error('loadSettings failed', e); }
+}
+
+document.getElementById('modeCode').addEventListener('click', () => setModeUI('code'));
+document.getElementById('modeModel').addEventListener('click', () => setModeUI('model'));
+
+document.getElementById('btnSaveSettings').addEventListener('click', async () => {
+  const gen = {
+    mode: currentMode,
+    url: document.getElementById('genUrl').value.trim(),
+    model: document.getElementById('genModel').value.trim(),
+    num_questions: parseInt(document.getElementById('genNum').value, 10) || 3,
+    max_tokens: parseInt(document.getElementById('genMaxTokens').value, 10) || 600,
+  };
+  try {
+    await execute('set_settings', { generator: gen });
+    const note = document.getElementById('saveNote');
+    note.classList.add('show');
+    setTimeout(() => note.classList.remove('show'), 2000);
+  } catch (e) {
+    alert('Failed to save settings: ' + e.message);
+  }
+});
+
+refresh();
+setInterval(refresh, 3000);
+loadSettings();
+loadCapture();
+// ---- Chat ----
+function addMsg(role, text, isError) {
+  const body = document.getElementById('chatBody');
+  const div = document.createElement('div');
+  if (isError) {
+    div.className = 'msg error';
+    div.textContent = text;
+  } else if (role === 'user') {
+    div.className = 'msg user';
+    div.textContent = text;
+  } else {
+    div.className = 'msg model';
+    div.innerHTML = '<div class="who">HOPE</div>' + esc(text);
+  }
+  body.appendChild(div);
+  body.scrollTop = body.scrollHeight;
+  return div;
+}
+
+async function sendChat() {
+  const input = document.getElementById('chatInput');
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = '';
+  addMsg('user', text);
+
+  const typing = document.createElement('div');
+  typing.className = 'typing';
+  typing.textContent = 'HOPE is thinking…';
+  const body = document.getElementById('chatBody');
+  body.appendChild(typing);
+  body.scrollTop = body.scrollHeight;
+
+  const btn = document.getElementById('btnSend');
+  btn.disabled = true;
+  try {
+    const r = await execute('chat', { message: text, max_new_tokens: 160, temperature: 0.8, top_k: 50 });
+    typing.remove();
+    if (r && r.response) {
+      addMsg('model', r.response);
+    } else if (r && r.error) {
+      addMsg('model', 'Error: ' + r.error, true);
+    } else {
+      addMsg('model', 'No response', true);
+    }
+  } catch (e) {
+    typing.remove();
+    addMsg('model', 'Error: ' + e.message, true);
+  } finally {
+    btn.disabled = false;
+    input.focus();
+  }
+}
+
+document.getElementById('btnSend').addEventListener('click', sendChat);
+document.getElementById('chatInput').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    sendChat();
+  }
+});
+
+</script>
+</body>
+</html>

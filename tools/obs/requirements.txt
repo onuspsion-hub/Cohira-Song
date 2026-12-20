@@ -1,0 +1,5 @@
+# OBS SONG Tool — Python Dependencies
+#
+# This tool drives OBS Studio over obs-websocket (a WebSocket server bundled with
+# OBS 28+). The only third-party dependency is `websockets` for the client.
+websockets>=12.0
