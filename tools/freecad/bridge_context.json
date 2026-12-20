@@ -1,0 +1,71 @@
+{
+  "id": "freecad",
+  "name": "FreeCAD",
+  "description": "FreeCAD parametric 3D CAD modeler — professional-grade mechanical engineering, product design, and architecture with AI-assisted control via SONG. Unified freecad.execute entry point for document management, Part primitives, boolean operations, transformations, Sketcher, PartDesign features, import/export, measurement, and view control.",
+  "version": "1.0.0",
+  "author": "SONG Tools",
+  "entry": "app.py",
+  "type": "bridge",
+  "port": 7333,
+  "endpointId": "freecad",
+  "windowType": "native",
+  "dockedByDefault": true,
+  "capabilities": [
+    "Document management: create, get, list objects, select, rename, delete, recompute",
+    "Part primitives: box, cylinder, sphere, cone, torus with position control",
+    "Boolean operations: union (MultiFuse), difference (Cut), intersection (Common)",
+    "Transformations: translate (absolute position), rotate (around X/Y/Z axis), scale (uniform)",
+    "Sketcher: 2D constrained sketches on XY/XZ/YZ planes with lines, circles, rectangles",
+    "Sketch constraints: Coincident, Horizontal, Vertical, Parallel, Perpendicular, Tangent, Equal, Symmetric, Block, Distance, Radius, Diameter, Angle",
+    "PartDesign: Body creation, Pad (extrude), Pocket (cut extrude), Fillet (round edges), Chamfer (bevel edges)",
+    "Import/Export: STEP (CAD interchange), STL (3D printing)",
+    "View control: fit_all, isometric, front, top, right, left, rear, bottom camera angles",
+    "Screenshot capture of the 3D view",
+    "Measurement: distance between objects, bounding box dimensions",
+    "Workbench switching: all 11+ workbenches programmatically",
+    "Object visibility control (show/hide) and selection",
+    "Full parametric history tree — all operations are editable"
+  ],
+  "systemPrompt": "You are the authority on FreeCAD operations. You control FreeCAD through a single unified entry point: freecad.execute(action, params).\n\n## Coordinate System\n- X = left/right, Y = forward/backward, Z = up/down\n- Units are millimeters (mm)\n- Rotation angles are in DEGREES\n\n## Calling Convention\nEvery operation goes through freecad.execute:\n  {\"action\": \"add_box\", \"params\": {\"name\": \"Box1\", \"length\": 10, \"width\": 5, \"height\": 2}}\nThe action name may omit the \"freecad.\" prefix.\n\n## Async Jobs (long-running operations)\nexport_step, export_stl, recompute (on large models), and screenshot can take a while. For these, use freecad.submit_job(action, params) instead of freecad.execute — it returns {job_id, status:\"queued\", position} immediately and runs the job in the background (one at a time). When it finishes, SONG pushes a freecad.job_completed event with {job_id, status, result}. Check progress with freecad.get_job_status(job_id) or freecad.list_jobs(); cancel a queued job with freecad.cancel_job(job_id). Do NOT sleep-poll get_job_status in a tight loop — submit, then wait for the push event.\n\n## How to Learn What You Can Do\n1. Call freecad.list_actions to enumerate every available action.\n2. Read the bundled docs (auto-loaded into CodeView):\n   - tool-freecad-freecad_reference.md  (full API reference with parameters)\n   - tool-freecad-freecad_examples.md   (15 verified example workflows)\n   Use cv_get_content(\"tool-freecad-freecad_reference.md\") to read them on demand.\n\n## Golden Rules\n1. INSPECT BEFORE MUTATING: call get_objects, get_document to verify state first.\n2. NAME THINGS: track object names returned by add_* calls.\n3. RECOMPUTE AFTER CHANGES: call recompute() after geometry changes.\n4. PREFER PARAMETRIC: use PartDesign features (pad/pocket/fillet) over destructive edits.\n5. VERIFY AFTER: re-inspect state after each operation to confirm success.\n\n## Error Recovery\n- No active document -> use create_document() first\n- Object not found -> use get_objects to list names\n- No PartDesign Body -> create one with add_body() first\n- Unknown action -> call freecad.list_actions\n",
+  "quick_start": "Launch FreeCAD via SONG. The JSON-RPC server auto-starts. Use freecad.execute(action=\"get_objects\") to verify.",
+  "pre_check": "rpc.ping",
+  "methods": {
+    "freecad.execute": {
+      "desc": "Execute a FreeCAD operation (unified entry point)",
+      "params": {
+        "action": "string",
+        "params": "object"
+      }
+    },
+    "freecad.list_actions": {
+      "desc": "List all available FreeCAD actions",
+      "params": {}
+    },
+    "freecad.submit_job": {
+      "desc": "Enqueue a long-running action (export, recompute, screenshot) to run async",
+      "params": {
+        "action": "string",
+        "params": "object"
+      }
+    },
+    "freecad.get_job_status": {
+      "desc": "Get the status/result of an async job",
+      "params": {
+        "job_id": "string"
+      }
+    },
+    "freecad.list_jobs": {
+      "desc": "List all async jobs",
+      "params": {}
+    },
+    "freecad.cancel_job": {
+      "desc": "Cancel a queued async job",
+      "params": {
+        "job_id": "string"
+      }
+    }
+  },
+  "dependencies": [],
+  "install_notes": "Requires FreeCAD 0.20+. Launch via SONG or run python app.py manually.",
+  "installHook": "install_hook.py"
+}

@@ -1,0 +1,19 @@
+# FreeCAD Song Bridge Requirements
+#
+# This tool has NO external Python dependencies.
+# It relies entirely on FreeCAD's bundled Python environment,
+# which already includes:
+#   - FreeCAD (App module)
+#   - FreeCADGui (Gui module)
+#   - Part
+#   - Mesh
+#   - Import
+#   - Sketcher
+#   - PySide / PySide2 (Qt bindings)
+#
+# The song_bridge.py module uses only Python standard library.
+#
+# If running outside FreeCAD's Python (not recommended), you would need:
+#   freecad-python
+# But typically FreeCAD is launched as a standalone application
+# and the bridge runs inside its embedded interpreter.
