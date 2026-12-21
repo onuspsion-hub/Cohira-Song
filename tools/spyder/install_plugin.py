@@ -48,6 +48,41 @@ def find_spyder_python():
     return None
 
 
+HOOK_NAME = "zz_song_env_first.pth"
+HOOK_LINE = (
+    "import sys, os; p=os.path.realpath(sitedir); "
+    "(sys.path.insert(0, p) if p in sys.path else None)\n"
+)
+
+
+def _write_site_hook(py_cmd):
+    """Put the Spyder env's own site-packages ahead of the user site-packages.
+
+    See the comment at the call site for why this is a .pth hook and not
+    PYTHONPATH. Best effort: a failure here must not fail the install, because
+    a machine without a conflicting user-site PyQt5 does not need it at all.
+    """
+    try:
+        probe = subprocess.run(
+            py_cmd + ["-c", "import site; print(site.getsitepackages()[0])"],
+            capture_output=True, text=True,
+        )
+        if probe.returncode != 0:
+            print("[Spyder Install] Could not locate site-packages for the "
+                  "Qt ordering hook; skipping it.", file=sys.stderr)
+            return
+        site_packages = Path(probe.stdout.strip().splitlines()[-1])
+        if not site_packages.is_dir():
+            print(f"[Spyder Install] site-packages not found: {site_packages}; "
+                  "skipping the Qt ordering hook.", file=sys.stderr)
+            return
+        hook = site_packages / HOOK_NAME
+        hook.write_text(HOOK_LINE, encoding="utf-8")
+        print(f"[Spyder Install] Qt ordering hook written: {hook}")
+    except Exception as exc:  # noqa: BLE001
+        print(f"[Spyder Install] Qt ordering hook skipped: {exc}", file=sys.stderr)
+
+
 def main():
     if len(sys.argv) < 2:
         print("Usage: python install_plugin.py <toolDir>", file=sys.stderr)
@@ -97,6 +132,21 @@ def main():
         sys.exit(result.returncode)
 
     print("[Spyder Install] Plugin installed successfully.")
+
+    # -- Qt ordering hook ---------------------------------------------------
+    # This conda-constructor env does NOT isolate itself from the user
+    # site-packages: site.py adds ~/.local/lib/pythonX.Y/site-packages BEFORE
+    # the env's own site-packages, so a PyQt5 installed there (with a different
+    # bundled Qt) wins the import and Spyder dies at startup with
+    #     Cannot mix incompatible Qt library (5.15.15) with this library (5.15.18)
+    # (and a second crash inside libxkbcommon).
+    #
+    # A .pth hook inside the env re-inserts the env's own site-packages at the
+    # front of sys.path right after site initialization. Doing this in a .pth
+    # (not via PYTHONPATH) is deliberate: spyder/app/start.py strips every
+    # PYTHONPATH entry out of sys.path on purpose.
+    _write_site_hook(py_cmd)
+
     print("[Spyder Install] Verify with: spyder --debug-info minimal  (look for 'song_bridge')")
 
 

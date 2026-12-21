@@ -12,7 +12,7 @@
   "port": 7333,
   "endpointId": "spyder",
   "windowType": "native",
-  "dockedByDefault": false,
+  "dockedByDefault": true,
   "installHook": "install_plugin.py",
   "capabilities": [
     "code_editing",

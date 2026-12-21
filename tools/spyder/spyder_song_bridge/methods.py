@@ -14,8 +14,12 @@ they may touch Spyder widgets directly.
 from __future__ import annotations
 
 import json
+import re
 import time
 from typing import Any, Dict, List, Optional
+
+# Jupyter tracebacks arrive with ANSI colour escapes; strip them for the model.
+_ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 
 
 # ---------------------------------------------------------------------------
@@ -70,14 +74,26 @@ def _current_editor(plugin):
 # Editor actions
 # ---------------------------------------------------------------------------
 
-def _editor_open_file(plugin, filename=None, path=None):
+def _editor_open_file(plugin, filename=None, path=None, line=None):
+    """Open a file in the editor.
+
+    Editor.open_file is an unimplemented abstract method in Spyder 6 (it
+    raises NotImplementedError); Editor.load(filenames=[...]) is the real API.
+    """
     editor = _editor(plugin)
     if editor is None:
         return {"error": "Editor plugin not available"}
     target = filename or path
     if not target:
         return {"error": "filename required"}
-    editor.open_file(target)
+    import os
+
+    if not os.path.isfile(target):
+        return {"error": f"No such file: {target}"}
+    try:
+        editor.load(filenames=[target], goto=line)
+    except Exception as exc:  # noqa: BLE001
+        return {"error": f"{type(exc).__name__}: {exc}"}
     return {"success": True, "filename": target}
 
 
@@ -93,7 +109,9 @@ def _editor_get_text(plugin, filename=None):
         codeeditor = editor.get_current_editor()
     if codeeditor is None:
         return {"error": "No editor open"}
-    return {"filename": editor.get_current_filename(), "text": codeeditor.get_text()}
+    # Spyder 6's CodeEditor.get_text(from, to) takes two positions ('sof'/'eof'
+    # or offsets). toPlainText() is the plain whole-document accessor.
+    return {"filename": editor.get_current_filename(), "text": codeeditor.toPlainText()}
 
 
 def _editor_set_text(plugin, text=None, filename=None):
@@ -114,7 +132,16 @@ def _editor_set_text(plugin, text=None, filename=None):
     return {"success": True, "filename": editor.get_current_filename()}
 
 
-def _editor_save(plugin, filename=None):
+def _editor_save(plugin, filename=None, path=None):
+    """Save the current editor.
+
+    NEVER let Spyder open its "Save file" dialog: that is a modal dialog on the
+    Qt main thread, and because every bridge call is marshalled onto that same
+    thread, a dialog left waiting blocks the whole bridge until someone clicks
+    it (the HTTP request just times out). EditorStack.save() calls save_as() ->
+    select_savename() whenever the buffer has no file on disk yet, so an
+    untitled buffer would hang us. Guard that case and ask for a `path` instead.
+    """
     editor = _editor(plugin)
     if editor is None:
         return {"error": "Editor plugin not available"}
@@ -123,15 +150,69 @@ def _editor_save(plugin, filename=None):
         if codeeditor is None:
             return {"error": f"File not open: {filename}"}
         editor.set_current_filename(filename)
-    editor.save()
-    return {"success": True, "filename": editor.get_current_filename()}
+
+    current = editor.get_current_filename()
+    import os
+
+    if not current:
+        return {"error": "No editor open"}
+
+    if not os.path.isfile(current):
+        # Untitled buffer: saving would pop the modal Save-As dialog.
+        target = path or filename
+        if not target:
+            return {
+                "error": (
+                    f"'{current}' has never been written to disk, so saving it "
+                    "would open Spyder's modal Save-As dialog (which would block "
+                    "the bridge). Pass path='<full path>' to save it there, or "
+                    "use set_text + open_file on a real file."
+                ),
+                "untitled": True,
+                "filename": current,
+            }
+        return _editor_save_as(plugin, target)
+
+    ok = editor.save()
+    return {"success": bool(ok), "filename": editor.get_current_filename()}
+
+
+def _editor_save_as(plugin, target):
+    """Write the current buffer to *target* without any dialog."""
+    editor = _editor(plugin)
+    if editor is None:
+        return {"error": "Editor plugin not available"}
+    codeeditor = editor.get_current_editor()
+    if codeeditor is None:
+        return {"error": "No editor open"}
+    import os
+
+    try:
+        text = codeeditor.toPlainText()
+        with open(target, "w", encoding="utf-8") as fh:
+            fh.write(text)
+    except OSError as exc:
+        return {"error": f"Could not write {target}: {exc}"}
+
+    # Point the editor at the new file so later save() calls write in place.
+    try:
+        editor.load(filenames=[target])
+    except Exception:
+        pass
+    return {"success": True, "filename": target, "saved_as": True}
 
 
 def _editor_get_cursor(plugin):
     codeeditor = _current_editor(plugin)
     if codeeditor is None:
         return {"error": "No editor open"}
-    return {"line": codeeditor.get_cursor_line_number(), "position": codeeditor.get_position()}
+    # get_position() takes a subject ('cursor'|'sol'|'eol'|'sof'|'eof').
+    # The column is derived from the block-local position, since Spyder only
+    # exposes the absolute offset.
+    line = codeeditor.get_cursor_line_number()
+    position = codeeditor.get_position("cursor")
+    column = position - codeeditor.get_position("sol")
+    return {"line": line, "column": column, "position": position}
 
 
 def _editor_set_cursor(plugin, line=None, column=None):
@@ -140,7 +221,10 @@ def _editor_set_cursor(plugin, line=None, column=None):
         return {"error": "No editor open"}
     line = int(line or 1)
     column = int(column or 0)
-    codeeditor.set_cursor_position(line, column)
+    # set_cursor_position() takes a single absolute offset, not (line, column).
+    # go_to_line() already accepts a start_column, so use it — it goes through
+    # Spyder's own text_helper and keeps decorations in sync.
+    codeeditor.go_to_line(line, start_column=column)
     return {"success": True, "line": line, "column": column}
 
 
@@ -178,43 +262,101 @@ def _editor_new_file(plugin, filename=None):
 # Console actions
 # ---------------------------------------------------------------------------
 
-def _collect_iopub(shell, msg_id, timeout=60.0):
-    """Collect iopub messages for a kernel execute until status idle."""
-    client = shell.kernel_client
-    if client is None:
-        return {"error": "No kernel client"}
-    iopub = client.iopub_channel
-    deadline = time.time() + timeout
-    text_parts = []
-    result = None
-    error = None
-    data = None
-    while time.time() < deadline:
+class _IOPubCollector:
+    """Collects the iopub messages belonging to one kernel execution.
+
+    Qtconsole's kernel client uses ``QtZMQSocketChannel``, which has NO
+    ``get_msg()``: the ioloop thread emits a Qt signal ``message_received(msg)``
+    instead and the widgets consume it. A blocking ``get_msg()`` loop therefore
+    raises ``AttributeError`` on every iteration, and because it runs on the Qt
+    main thread it also freezes the UI for the whole timeout. That is what made
+    ``execute`` hang for 60 s and then return an empty result.
+
+    Instead: connect to that signal, run the code, and spin a *nested*
+    ``QEventLoop`` until the kernel reports ``status: idle`` for our message id
+    (or the timeout fires). The nested loop keeps the UI responsive and lets
+    qtconsole's own handlers display the output normally.
+    """
+
+    def __init__(self, channel):
+        self._channel = channel
+        self._msg_id = None
+        self._text = []
+        self._result = None
+        self._data = None
+        self._error = None
+        self._idle = False
+
+    def _on_message(self, msg):
         try:
-            msg = iopub.get_msg(timeout=1.0)
-        except Exception:
-            continue
-        if msg.get("parent_header", {}).get("msg_id") != msg_id:
-            continue
-        msg_type = msg.get("msg_type")
-        content = msg.get("content", {})
-        if msg_type == "stream":
-            text_parts.append(content.get("text", ""))
-        elif msg_type == "execute_result":
-            result = content.get("data", {})
-            text_parts.append(content.get("data", {}).get("text/plain", ""))
-        elif msg_type == "display_data":
-            data = content.get("data", {})
-        elif msg_type == "error":
-            error = "\n".join(content.get("traceback", []))
-        elif msg_type == "status" and content.get("execution_state") == "idle":
-            break
-    return {
-        "text": "".join(text_parts),
-        "result": result,
-        "data": data,
-        "error": error,
-    }
+            if msg.get("parent_header", {}).get("msg_id") != self._msg_id:
+                return
+            msg_type = msg.get("msg_type")
+            content = msg.get("content", {}) or {}
+            if msg_type == "stream":
+                self._text.append(content.get("text", ""))
+            elif msg_type == "execute_result":
+                data = content.get("data", {}) or {}
+                self._result = data
+                plain = data.get("text/plain")
+                if plain:
+                    self._text.append(plain)
+            elif msg_type == "display_data":
+                self._data = content.get("data", {}) or {}
+            elif msg_type == "error":
+                tb = content.get("traceback") or []
+                # The traceback is ANSI-coloured; strip the escapes so the model
+                # gets readable text.
+                self._error = "\n".join(_ANSI_RE.sub("", line) for line in tb)
+            elif msg_type == "status" and content.get("execution_state") == "idle":
+                self._idle = True
+        except Exception:  # noqa: BLE001 - never let a slot kill the loop
+            pass
+
+    def run(self, msg_id, timeout=60.0):
+        """Wait for ``msg_id`` to finish and return the collected result dict."""
+        from qtpy.QtCore import QEventLoop, QTimer
+
+        self._msg_id = msg_id
+        loop = QEventLoop()
+        self._channel.message_received.connect(self._on_message)
+        # Single-shot watchdog: stops the nested loop if the kernel never
+        # reports idle (dead kernel, a cell waiting on input(), ...).
+        timer = QTimer()
+        timer.setSingleShot(True)
+        timer.timeout.connect(loop.quit)
+
+        def _check_idle(_msg=None):
+            if self._idle:
+                loop.quit()
+
+        # Re-check after every message; cheap and avoids quitting too early.
+        self._channel.message_received.connect(_check_idle)
+        try:
+            timer.start(int(max(0.0, float(timeout)) * 1000))
+            if not self._idle:
+                loop.exec_()
+        finally:
+            timer.stop()
+            try:
+                self._channel.message_received.disconnect(self._on_message)
+                self._channel.message_received.disconnect(_check_idle)
+            except (TypeError, RuntimeError):
+                pass
+
+        out = {
+            "text": "".join(self._text),
+            "result": self._result,
+            "data": self._data,
+            "error": self._error,
+        }
+        if not self._idle:
+            out["timed_out"] = True
+            out["hint"] = (
+                f"No completion after {timeout}s. The kernel may be busy, "
+                "dead, or waiting for input(). Try restart_kernel()."
+            )
+        return out
 
 
 def _console_execute(plugin, code=None, silent=False, timeout=60.0):
@@ -226,8 +368,12 @@ def _console_execute(plugin, code=None, silent=False, timeout=60.0):
     client = shell.kernel_client
     if client is None:
         return {"error": "No kernel client"}
+    iopub = client.iopub_channel
+    if iopub is None:
+        return {"error": "No iopub channel"}
+    collector = _IOPubCollector(iopub)
     msg_id = client.execute(str(code), silent=bool(silent))
-    return _collect_iopub(shell, msg_id, timeout=float(timeout))
+    return collector.run(msg_id, timeout=float(timeout))
 
 
 def _console_get_value(plugin, name=None):
@@ -236,9 +382,10 @@ def _console_get_value(plugin, name=None):
         return {"error": "No IPython console available"}
     if not name:
         return {"error": "name required"}
-    # get_value is async (returns via callback); use silent_execute + repr instead
-    # for a synchronous, reliable read.
-    code = f"import json; print(json.dumps(repr({name})))"
+    # get_value is async (returns via callback), so read the repr through a
+    # silent execute instead. Print it directly: json.dumps(repr(x)) left the
+    # JSON quotes on the value ("[1, 2, 3]" instead of [1, 2, 3]).
+    code = f"print(repr({name}))"
     out = _console_execute(plugin, code=code, silent=True)
     if out.get("error"):
         return out
@@ -250,34 +397,87 @@ def _console_restart(plugin):
     console = _console(plugin)
     if console is None:
         return {"error": "IPython console plugin not available"}
-    console.restart_kernel()
+    # ask_before_restart=True (the default) pops a modal "Restart kernel?"
+    # dialog, which would block the Qt main thread and therefore the bridge.
+    try:
+        console.get_widget().restart_kernel(ask_before_restart=False)
+    except TypeError:
+        console.restart_kernel()
     return {"success": True}
 
 
-def _console_run_file(plugin, filename=None):
+def _console_run_file(plugin, filename=None, wdir=None, args="",
+                      post_mortem=False, method=None):
+    """Run a file in the console.
+
+    IPythonConsole.run_script(filename, wdir, ...) requires wdir; Spyder uses
+    it as the working directory of the run, and passes it to the %run magic.
+    """
     console = _console(plugin)
     if console is None:
         return {"error": "IPython console plugin not available"}
     if not filename:
         return {"error": "filename required"}
-    console.run_script(filename)
-    return {"success": True, "filename": filename}
+    import os
+
+    if not wdir:
+        wdir = os.path.dirname(os.path.abspath(filename))
+    try:
+        console.run_script(
+            filename, wdir, args=args, post_mortem=post_mortem,
+            current_client=True, clear_variables=False,
+            console_namespace=False, method=method,
+        )
+    except Exception as exc:  # noqa: BLE001
+        return {"error": f"{type(exc).__name__}: {exc}"}
+    return {"success": True, "filename": filename, "wdir": wdir}
 
 
 def _console_run_cell(plugin):
+    """Run the cell under the cursor.
+
+    Spyder 6's IPythonConsole.run_cell(code, cell_name, filename, method) needs
+    all three args and, for a Spyder kernel, sends `%runcell -i <n> <file>` —
+    which re-reads the file from disk and so fails for an unsaved buffer.
+    execute_code() runs the code we already extracted, which works either way.
+    """
     console = _console(plugin)
     if console is None:
         return {"error": "IPython console plugin not available"}
-    console.run_cell()
-    return {"success": True}
+    codeeditor = _current_editor(plugin)
+    if codeeditor is None:
+        return {"error": "No editor open"}
+    editor = _editor(plugin)
+    filename = editor.get_current_filename() if editor is not None else ""
+    try:
+        code, _block, _off, _col = codeeditor.get_cell_as_executable_code()
+    except Exception as exc:  # noqa: BLE001
+        return {"error": f"Could not read the current cell: {exc}"}
+    if not code or not code.strip():
+        return {"error": "No cell found at the cursor"}
+    try:
+        console.execute_code(code)
+    except Exception as exc:  # noqa: BLE001
+        return {"error": f"{type(exc).__name__}: {exc}"}
+    return {"success": True, "filename": filename, "code": code[:200]}
 
 
 def _console_run_selection(plugin):
+    """Run the selected text in the console (run_selection needs the lines)."""
     console = _console(plugin)
     if console is None:
         return {"error": "IPython console plugin not available"}
-    console.run_selection()
-    return {"success": True}
+    codeeditor = _current_editor(plugin)
+    if codeeditor is None:
+        return {"error": "No editor open"}
+    lines = codeeditor.get_selected_text()
+    if not lines or not lines.strip():
+        return {"error": "No selection in the editor"}
+    try:
+        console.run_selection(lines)
+    except Exception as exc:  # noqa: BLE001
+        return {"error": f"{type(exc).__name__}: {exc}"}
+    return {"success": True, "code": lines[:200]}
 
 
 # ---------------------------------------------------------------------------
@@ -317,7 +517,12 @@ def _vars_set(plugin, name=None, value=None):
     if value is None:
         return {"error": "value required"}
     code = f"{name} = {value}"
-    return _console_execute(plugin, code=code, silent=True)
+    out = _console_execute(plugin, code=code, silent=True)
+    if out.get("error"):
+        return {"error": out["error"]}
+    if out.get("timed_out"):
+        return out
+    return {"success": True, "name": name}
 
 
 def _vars_refresh(plugin):
@@ -335,15 +540,30 @@ def _vars_refresh(plugin):
 # Debugger actions
 # ---------------------------------------------------------------------------
 
-def _debug_file(plugin, filename=None):
-    debugger = _debugger(plugin)
-    if debugger is None:
-        return {"error": "Debugger plugin not available"}
+def _debug_file(plugin, filename=None, wdir=None):
+    """Start debugging a file.
+
+    Spyder 6's Debugger.debug_file() takes a RunConfiguration + execution
+    parameters, not a filename. The supported way to start a debug run from
+    code is IPythonConsole.run_script(..., method='debugfile'), which is what
+    Spyder's own "Debug file" action ends up doing.
+    """
+    console = _console(plugin)
+    if console is None:
+        return {"error": "IPython console plugin not available"}
     if not filename:
-        filename = debugger.get_current_filename()
+        debugger = _debugger(plugin)
+        filename = debugger.get_current_filename() if debugger else None
     if not filename:
         return {"error": "filename required"}
-    debugger.debug_file(filename)
+    import os
+
+    if not wdir:
+        wdir = os.path.dirname(os.path.abspath(filename))
+    try:
+        console.run_script(filename, wdir, method="debugfile")
+    except Exception as exc:  # noqa: BLE001
+        return {"error": f"{type(exc).__name__}: {exc}"}
     return {"success": True, "filename": filename}
 
 
@@ -417,15 +637,28 @@ def _debug_clear_breakpoints(plugin):
 # Profiler actions
 # ---------------------------------------------------------------------------
 
-def _profile_file(plugin, filename=None):
-    profiler = _profiler(plugin)
-    if profiler is None:
-        return {"error": "Profiler plugin not available"}
+def _profile_file(plugin, filename=None, wdir=None):
+    """Profile a file.
+
+    Like debug_file(), Spyder 6's Profiler.profile_file() takes a
+    RunConfiguration, not a filename — go through run_script(method='profilefile').
+    """
+    console = _console(plugin)
+    if console is None:
+        return {"error": "IPython console plugin not available"}
     if not filename:
-        filename = profiler.get_current_filename()
+        profiler = _profiler(plugin)
+        filename = profiler.get_current_filename() if profiler else None
     if not filename:
         return {"error": "filename required"}
-    profiler.profile_file(filename)
+    import os
+
+    if not wdir:
+        wdir = os.path.dirname(os.path.abspath(filename))
+    try:
+        console.run_script(filename, wdir, method="profilefile")
+    except Exception as exc:  # noqa: BLE001
+        return {"error": f"{type(exc).__name__}: {exc}"}
     return {"success": True, "filename": filename}
 
 
@@ -446,6 +679,241 @@ def _files_refresh(plugin):
         return {"error": "Explorer plugin not available"}
     explorer.refresh()
     return {"success": True}
+# ---------------------------------------------------------------------------
+# Window control — SONG native-embedding contract
+# ---------------------------------------------------------------------------
+# SONG docks a native (Qt) tool by calling these JSON-RPC methods on the
+# endpoint:
+#   window.embed            {x, y, width, height, frameless, alwaysOnTop}
+#   window.set_position     {x, y, width, height}
+#   window.set_decorations  {hidden}
+#   window.set_always_on_top {enabled}
+#   window.release          {}
+# (see song_public/packages/song/src/main/nativeEmbedding.js)
+#
+# THE FIXUP. Naively calling setGeometry(x, y, w, h) is not enough, for two
+# reasons:
+#   1. setGeometry() sets the CLIENT rect, not the outer frame. While the
+#      titlebar is still on, the window lands lower than asked for and its
+#      outer height exceeds `height` by the titlebar height.
+#   2. setWindowFlags() (which is how the titlebar is removed) HIDES a visible
+#      window and makes Qt recreate the native window, so the geometry set
+#      before it is lost.
+# So the order has to be: strip the frame -> show() -> re-apply the geometry.
+# With FramelessWindowHint set the frame margins are zero, so the client rect
+# is exactly the outer rect and the panel bounds match pixel for pixel.
+
+def _main_window(plugin):
+    """Return Spyder's MainWindow (the QMainWindow we embed), or None."""
+    try:
+        return plugin.main
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _apply_bounds(win, x, y, width, height):
+    """Move/resize *win* so its OUTER rect is exactly (x, y, width, height).
+
+    The caller must already have the frame state it wants: with the frame on,
+    Qt adds the frame margins outside the client rect we set here.
+
+    The frame margins are NOT stable straight after a setWindowFlags() call:
+    the window manager needs a round trip before it reports the new frame
+    extents, so a single setGeometry() lands off by the titlebar height (32px
+    here). So measure the result and correct the delta, a few times, until the
+    outer rect converges.
+    """
+    from qtpy.QtWidgets import QApplication
+
+    tx, ty = int(x), int(y)
+    tw, th = max(1, int(width)), max(1, int(height))
+
+    # A maximized/fullscreen window ignores setGeometry: normalise first.
+    try:
+        if win.isFullScreen() or win.isMaximized():
+            win.showNormal()
+    except Exception:  # noqa: BLE001
+        pass
+
+    def _pump():
+        try:
+            QApplication.processEvents()
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _outer():
+        """Current outer rect as (x, y, w, h), or None."""
+        try:
+            f = win.frameGeometry()
+            return f.x(), f.y(), f.width(), f.height()
+        except Exception:  # noqa: BLE001
+            return None
+
+    win.setGeometry(tx, ty, tw, th)
+    _pump()
+
+    for _ in range(4):
+        cur = _outer()
+        if cur is None:
+            break
+        cx, cy, cw, ch = cur
+        dx, dy = tx - cx, ty - cy
+        dw, dh = tw - cw, th - ch
+        if abs(dx) <= 1 and abs(dy) <= 1 and abs(dw) <= 1 and abs(dh) <= 1:
+            break
+        # Adjust the client rect by the measured error.
+        g = win.geometry()
+        win.setGeometry(g.x() + dx, g.y() + dy,
+                        max(1, g.width() + dw), max(1, g.height() + dh))
+        _pump()
+
+    return _outer() or (tx, ty, tw, th)
+
+
+def _frame_margins(win):
+    """Return (left, top, right, bottom) frame margins of *win*."""
+    try:
+        g = win.geometry()
+        f = win.frameGeometry()
+        return (g.left() - f.left(), g.top() - f.top(),
+                f.right() - g.right(), f.bottom() - g.bottom())
+    except Exception:  # noqa: BLE001
+        return (0, 0, 0, 0)
+
+
+def _set_flag(win, flag, enabled):
+    """Set or clear a Qt.WindowType flag, keeping the window visible."""
+    from qtpy.QtCore import Qt
+    flags = win.windowFlags()
+    if enabled:
+        flags |= flag
+    else:
+        flags &= ~flag
+    win.setWindowFlags(flags)   # NB: this hides a visible window
+    win.show()                  # ...so show it again
+    try:
+        from qtpy.QtWidgets import QApplication
+        QApplication.processEvents()
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _win_set_position(plugin, x=0, y=0, width=1024, height=768):
+    """Move and resize the Spyder window (outer rect = the given bounds)."""
+    win = _main_window(plugin)
+    if win is None:
+        return {"success": False, "error": "No main window"}
+    try:
+        left, top, right, bottom = _frame_margins(win)
+        # Compensate for whatever frame is currently on: grow the client rect
+        # by the margins so the OUTER rect lands on the requested bounds.
+        _apply_bounds(win, x + left, y + top,
+                      max(1, width - left - right),
+                      max(1, height - top - bottom))
+        g = win.frameGeometry()
+        return {"success": True, "x": g.x(), "y": g.y(),
+                "width": g.width(), "height": g.height()}
+    except Exception as exc:  # noqa: BLE001
+        return {"success": False, "error": f"{type(exc).__name__}: {exc}"}
+
+
+def _win_get_geometry(plugin):
+    """Return the Spyder window's outer rect."""
+    win = _main_window(plugin)
+    if win is None:
+        return {"success": False, "error": "No main window"}
+    try:
+        g = win.frameGeometry()
+        return {"success": True, "x": g.x(), "y": g.y(),
+                "width": g.width(), "height": g.height()}
+    except Exception as exc:  # noqa: BLE001
+        return {"success": False, "error": f"{type(exc).__name__}: {exc}"}
+
+
+def _win_set_decorations(plugin, hidden=False):
+    """Hide or restore the window decorations (titlebar / borders)."""
+    from qtpy.QtCore import Qt
+    win = _main_window(plugin)
+    if win is None:
+        return {"success": False, "error": "No main window"}
+    try:
+        _set_flag(win, Qt.FramelessWindowHint, bool(hidden))
+        return {"success": True, "decorations_hidden": bool(hidden)}
+    except Exception as exc:  # noqa: BLE001
+        return {"success": False, "error": f"{type(exc).__name__}: {exc}"}
+
+
+def _win_set_always_on_top(plugin, enabled=True):
+    """Keep the Spyder window above other windows."""
+    from qtpy.QtCore import Qt
+    win = _main_window(plugin)
+    if win is None:
+        return {"success": False, "error": "No main window"}
+    try:
+        _set_flag(win, Qt.WindowStaysOnTopHint, bool(enabled))
+        return {"success": True, "always_on_top": bool(enabled)}
+    except Exception as exc:  # noqa: BLE001
+        return {"success": False, "error": f"{type(exc).__name__}: {exc}"}
+
+
+def _win_embed(plugin, x=0, y=0, width=1024, height=768,
+               frameless=True, alwaysOnTop=True):
+    """Configure the window for SONG panel embedding.
+
+    Strip the frame first, then re-apply the geometry — see the FIXUP note
+    above: the frame changes the margins and setWindowFlags() resets the
+    window, so positioning before the strip would be wrong.
+    """
+    from qtpy.QtCore import Qt
+    win = _main_window(plugin)
+    if win is None:
+        return {"success": False, "error": "No main window"}
+    try:
+        # 1. frame + stacking state first (this hides the window) ...
+        _set_flag(win, Qt.FramelessWindowHint, bool(frameless))
+        _set_flag(win, Qt.WindowStaysOnTopHint, bool(alwaysOnTop))
+        # 2. ... then show and place it, now that the margins are settled.
+        win.show()
+        try:
+            win.raise_()
+            win.activateWindow()
+        except Exception:  # noqa: BLE001
+            pass
+        # 3. With no frame, the client rect IS the outer rect: no compensation.
+        _apply_bounds(win, x, y, width, height)
+        g = win.frameGeometry()
+        return {
+            "success": True,
+            "embed_config": {
+                "x": g.x(), "y": g.y(), "width": g.width(), "height": g.height(),
+                "frameless": bool(frameless), "alwaysOnTop": bool(alwaysOnTop),
+            },
+            "frame_margins": list(_frame_margins(win)),
+        }
+    except Exception as exc:  # noqa: BLE001
+        return {"success": False, "error": f"{type(exc).__name__}: {exc}"}
+
+
+def _win_release(plugin):
+    """Undo embedding: restore decorations and normal stacking."""
+    from qtpy.QtCore import Qt
+    win = _main_window(plugin)
+    if win is None:
+        return {"success": False, "error": "No main window"}
+    try:
+        _set_flag(win, Qt.FramelessWindowHint, False)
+        _set_flag(win, Qt.WindowStaysOnTopHint, False)
+        win.show()
+        try:
+            win.raise_()
+            win.activateWindow()
+        except Exception:  # noqa: BLE001
+            pass
+        return {"success": True, "released": True}
+    except Exception as exc:  # noqa: BLE001
+        return {"success": False, "error": f"{type(exc).__name__}: {exc}"}
+
+
 
 
 # ---------------------------------------------------------------------------
@@ -488,6 +956,13 @@ _ACTIONS: Dict[str, Any] = {
     # files
     "get_current_dir": _files_current_dir,
     "refresh_files": _files_refresh,
+    # window control (same handlers SONG's native-embedding bridge calls)
+    "window_embed": _win_embed,
+    "window_set_position": _win_set_position,
+    "window_get_geometry": _win_get_geometry,
+    "window_set_decorations": _win_set_decorations,
+    "window_set_always_on_top": _win_set_always_on_top,
+    "window_release": _win_release,
 }
 
 
@@ -544,6 +1019,61 @@ def build_method_table(plugin):
                     },
                 },
                 {"name": "spyder.list_actions", "description": "List every available action name.", "params": {"type": "object", "properties": {}}},
+                {
+                    "name": "window.embed",
+                    "description": (
+                        "Configure the Spyder window for SONG panel embedding: "
+                        "remove the titlebar, keep it on top and place it at the "
+                        "given bounds. Geometry is re-applied after the frame is "
+                        "removed, so the outer rect matches the bounds exactly."
+                    ),
+                    "params": {
+                        "type": "object",
+                        "properties": {
+                            "x": {"type": "number"},
+                            "y": {"type": "number"},
+                            "width": {"type": "number"},
+                            "height": {"type": "number"},
+                            "frameless": {"type": "boolean"},
+                            "alwaysOnTop": {"type": "boolean"},
+                        },
+                    },
+                },
+                {
+                    "name": "window.set_position",
+                    "description": "Move and resize the Spyder window (outer rect = given bounds).",
+                    "params": {
+                        "type": "object",
+                        "properties": {
+                            "x": {"type": "number"},
+                            "y": {"type": "number"},
+                            "width": {"type": "number"},
+                            "height": {"type": "number"},
+                        },
+                        "required": ["x", "y", "width", "height"],
+                    },
+                },
+                {
+                    "name": "window.set_decorations",
+                    "description": "Hide or restore the Spyder window titlebar and borders.",
+                    "params": {
+                        "type": "object",
+                        "properties": {"hidden": {"type": "boolean"}},
+                    },
+                },
+                {
+                    "name": "window.set_always_on_top",
+                    "description": "Keep the Spyder window above other windows.",
+                    "params": {
+                        "type": "object",
+                        "properties": {"enabled": {"type": "boolean"}},
+                    },
+                },
+                {
+                    "name": "window.release",
+                    "description": "Undo embedding: restore decorations and normal stacking.",
+                    "params": {"type": "object", "properties": {}},
+                },
             ],
             "transport": ["http"],
         }
@@ -551,7 +1081,18 @@ def build_method_table(plugin):
     return {
         "rpc.ping": _ping,
         "rpc.discover": _discover,
-        "rpc.list_methods": lambda: ["rpc.ping", "rpc.discover", "rpc.list_methods", "spyder.execute", "spyder.list_actions"],
+        "rpc.list_methods": lambda: [
+            "rpc.ping", "rpc.discover", "rpc.list_methods",
+            "spyder.execute", "spyder.list_actions",
+            "window.embed", "window.set_position", "window.set_decorations",
+            "window.set_always_on_top", "window.release",
+        ],
         "spyder.execute": _execute,
         "spyder.list_actions": _list_actions,
+        # Window control (used by SONG's native embedding bridge)
+        "window.embed": lambda **kw: _win_embed(plugin, **kw),
+        "window.set_position": lambda **kw: _win_set_position(plugin, **kw),
+        "window.set_decorations": lambda **kw: _win_set_decorations(plugin, **kw),
+        "window.set_always_on_top": lambda **kw: _win_set_always_on_top(plugin, **kw),
+        "window.release": lambda **kw: _win_release(plugin, **kw),
     }

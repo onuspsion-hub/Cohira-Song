@@ -7,16 +7,36 @@ entry point. Every action below is reachable through the unified dispatcher.
 
 | Action | Params | Returns |
 |--------|--------|---------|
-| `open_file` | `filename` | `{success, filename}` |
+| `open_file` | `filename`, `line?` | `{success, filename}` |
 | `get_text` | `filename?` | `{filename, text}` |
 | `set_text` | `text`, `filename?` | `{success, filename}` |
-| `save` | `filename?` | `{success, filename}` |
-| `get_cursor` | — | `{line, position}` |
+| `save` | `filename?`, `path?` | `{success, filename}` |
+| `get_cursor` | — | `{line, column, position}` |
 | `set_cursor` | `line`, `column?` | `{success, line, column}` |
 | `go_to_line` | `line` | `{success, line}` |
 | `get_selection` | — | `{selection}` |
 | `get_filenames` | — | `{filenames}` |
 | `new_file` | `filename?` | `{success, filename}` |
+
+### Saving an untitled buffer
+
+`save` will **never** open Spyder's "Save file" dialog: it is modal on the Qt
+main thread, and every bridge call is marshalled onto that same thread, so a
+dialog left waiting freezes the whole bridge until someone clicks it. If the
+current buffer has never been written to disk, `save` returns
+
+```json
+{"error": "... would open Spyder's modal Save-As dialog ...", "untitled": true}
+```
+
+Instead of retrying, call `save` with a target path:
+
+```
+new_file() -> set_text(text="...") -> save(path="/tmp/my_script.py")
+```
+
+That writes the file and re-points the editor at it, so later `save()` calls
+write in place.
 
 ## IPython Console
 
@@ -25,9 +45,17 @@ entry point. Every action below is reachable through the unified dispatcher.
 | `execute` | `code`, `silent?`, `timeout?` | `{text, result, data, error}` |
 | `get_value` | `name` | `{name, repr}` |
 | `restart_kernel` | — | `{success}` |
-| `run_file` | `filename` | `{success, filename}` |
-| `run_cell` | — | `{success}` |
-| `run_selection` | — | `{success}` |
+| `run_file` | `filename`, `wdir?`, `args?`, `post_mortem?` | `{success, filename, wdir}` |
+| `run_cell` | — | `{success, filename, code}` |
+| `run_selection` | — | `{success, code}` |
+
+`execute` runs on the Qt main thread through a nested event loop, so the UI
+stays responsive and other bridge calls keep working while a slow cell runs.
+If the kernel does not report idle before `timeout`, the result carries
+`timed_out: true` and a `hint` — call `restart_kernel` if it is stuck.
+
+`run_cell` runs the cell under the cursor as extracted from the editor, so it
+works for unsaved buffers too. `run_selection` needs a non-empty selection.
 
 ## Variable Explorer
 
@@ -56,7 +84,11 @@ entry point. Every action below is reachable through the unified dispatcher.
 
 | Action | Params | Returns |
 |--------|--------|---------|
-| `profile_file` | `filename?` | `{success, filename}` |
+| `profile_file` | `filename?`, `wdir?` | `{success, filename}` |
+
+`debug_file` and `profile_file` start a debug/profile run of the file in the
+console (via `run_script(method='debugfile'|'profilefile')`). Follow with
+`debug_command` / `debug_state` for a debug session.
 
 ## File Explorer
 
@@ -70,6 +102,11 @@ entry point. Every action below is reachable through the unified dispatcher.
 ### Edit a file
 ```
 open_file(filename) -> get_text() -> set_text(text) -> save()
+```
+
+### Create a new file (never call save() on an untitled buffer)
+```
+new_file() -> set_text(text="...") -> save(path="/tmp/new_script.py")
 ```
 
 ### Run code and read output

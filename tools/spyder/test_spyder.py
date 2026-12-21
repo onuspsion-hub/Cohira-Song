@@ -6,7 +6,7 @@ Runs WITHOUT a live Spyder instance. It verifies the pure-Python pieces that
 don't require the Qt main loop:
 
   1. The plugin package imports and exposes SongBridge (SpyderPluginV2).
-  2. The action table has the expected 29 actions.
+  2. The action table has the expected 35 actions (incl. the window.* embed actions).
   3. The JSON-RPC dispatch logic (thread-safe metadata + spyder.execute).
   4. The install hook's Spyder-Python detection resolves a candidate.
 
@@ -45,9 +45,12 @@ def main():
     # 2. Action table
     from spyder_song_bridge import methods
     actions = methods.list_actions()
-    check("29 actions present", len(actions) == 29)
+    check("35 actions present", len(actions) == 35)
     for expected in ("open_file", "execute", "get_variable", "debug_file", "profile_file", "get_current_dir"):
         check(f"action '{expected}' present", expected in actions)
+    for expected in ("window_embed", "window_set_position", "window_get_geometry",
+                     "window_set_decorations", "window_set_always_on_top", "window_release"):
+        check(f"window action '{expected}' present", expected in actions)
 
     # 3. JSON-RPC dispatch (no Qt main loop needed for thread-safe + list_actions)
     from spyder_song_bridge.http_server import SpyderHTTPJSONRPCServer
