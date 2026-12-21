@@ -360,6 +360,34 @@ List all available workbenches.
 
 ---
 
+## Window Control (SONG panel embedding)
+
+SONG embeds the FreeCAD window into its panel by calling these JSON-RPC
+methods on the endpoint directly (not through `freecad.execute`). The same
+handlers are reachable as `window_*` actions.
+
+| Method | Params | Returns |
+|--------|--------|---------|
+| `window.embed` | `x`, `y`, `width`, `height`, `frameless?`, `alwaysOnTop?` | `{success, embed_config}` |
+| `window.set_position` | `x`, `y`, `width`, `height` | `{success, result: {x, y, width, height}}` |
+| `window.set_decorations` | `hidden` | `{success, result: {decorations_hidden}}` |
+| `window.set_always_on_top` | `enabled` | `{success, result: {always_on_top, via}}` |
+| `window.release` | — | `{success, result: {released}}` |
+
+`window.embed` strips the titlebar, places the window at the given bounds and
+keeps it on top. The frame is stripped **first** and the geometry applied
+**after**, because `setWindowFlags()` hides the window and changes the frame
+margins — positioning before the strip lands in the wrong place.
+
+`window.set_always_on_top` toggles in place — EWMH on X11 (`via: "ewmh"`),
+`SetWindowPos` on Windows (`via: "win32"`) — falling back to Qt's
+`WindowStaysOnTopHint` (`via: "qt"`) where neither applies. The in-place paths
+do not recreate the native window, so SONG toggles it on every focus change
+(clearing it when SONG is not the foreground window) without a flicker; the Qt
+fallback does recreate the window.
+
+---
+
 ## FreeCAD API Notes
 
 ### Coordinate System
