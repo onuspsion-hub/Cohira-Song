@@ -356,35 +356,24 @@ function createWindow(nativeEmbedding) {
   mainWindow.on('enter-full-screen', () => setTimeout(() => repositionEmbedded('fullscreen-in'), 150));
   mainWindow.on('leave-full-screen', () => setTimeout(() => repositionEmbedded('fullscreen-out'), 150));
 
-  // Toggle always-on-top for embedded native tools when Song focus changes
-  // so they don't block other applications when Song is backgrounded.
+  // Toggle always-on-top for embedded native tools when Song focus changes, so
+  // an embedded tool never covers whatever the user switched to. A minimised
+  // Song also fires 'blur', so this covers minimise too — no separate handling.
   //
-  // IMPORTANT: setWindowFlags + show() can trigger native-window focus events
-  // that feed back into Song's blur/focus handlers, creating an infinite loop.
-  // We use a cooldown guard to suppress re-entrant toggles, AND we track the
-  // last-known state per tool to skip redundant bridge commands.
+  // Focus events can fire in quick succession (alt-tab storms). A toggle that
+  // lands inside the cooldown is DEFERRED rather than dropped, so the last
+  // focus event always wins; dropping it would leave a tool stuck on top while
+  // the user is looking at something else.
   //
-  // NOTE: We only toggle always-on-top ON (on Song focus), never OFF (on blur).
-  // Toggling OFF requires setWindowFlags which unmaps the window on X11,
-  // stealing focus from the tool.  The tool stays always-on-top while embedded;
-  // when the user detaches it, decorations are restored and always-on-top is
-  // removed as part of the release flow.
-  let _focusToggleTimer = null;
+  // _lastAlwaysOnTopState tracks the state we last sent, so a redundant toggle
+  // is skipped. Re-enabling on focus is the safe direction: it only ever puts
+  // the tool back above Song itself, which is what the user just returned to.
   let _lastFocusState = true; // assume focused on start
   let _focusCooldownUntil = 0; // suppress toggles until this timestamp
   let _lastAlwaysOnTopState = true; // track last-known state to skip no-ops
+  let _pendingAlwaysOnTopTimer = null; // deferred toggle waiting out the cooldown
 
-  const _toggleAlwaysOnTop = (enabled) => {
-    const now = Date.now();
-    if (now < _focusCooldownUntil) return; // still in cooldown
-
-    // Skip if the state hasn't changed — avoids the unmap/remap cycle
-    // that triggers focus-stealing on X11 when the flags are already correct.
-    if (_lastAlwaysOnTopState === enabled) return;
-    _lastAlwaysOnTopState = enabled;
-
-    _focusCooldownUntil = now + 500; // 500ms cooldown after any toggle
-
+  const _applyAlwaysOnTop = (enabled) => {
     const keys = globalStore.getAllEmbeddedWindowKeys();
     keys.forEach(toolId => {
       if (nativeEmbedding && nativeEmbedding.sendAlwaysOnTopViaBridge) {
@@ -394,24 +383,44 @@ function createWindow(nativeEmbedding) {
     });
   };
 
+  const _toggleAlwaysOnTop = (enabled) => {
+    // Already in the requested state — nothing to send.
+    if (_lastAlwaysOnTopState === enabled) return;
+
+    const now = Date.now();
+    const wait = _focusCooldownUntil - now;
+    if (wait > 0) {
+      // Defer: keep only the most recent request.
+      if (_pendingAlwaysOnTopTimer) clearTimeout(_pendingAlwaysOnTopTimer);
+      _pendingAlwaysOnTopTimer = setTimeout(() => {
+        _pendingAlwaysOnTopTimer = null;
+        _toggleAlwaysOnTop(enabled);
+      }, wait);
+      return;
+    }
+
+    if (_pendingAlwaysOnTopTimer) {
+      clearTimeout(_pendingAlwaysOnTopTimer);
+      _pendingAlwaysOnTopTimer = null;
+    }
+
+    _lastAlwaysOnTopState = enabled;
+    _focusCooldownUntil = now + 500; // 500ms cooldown after any toggle
+    _applyAlwaysOnTop(enabled);
+  };
+
   mainWindow.on('blur', () => {
-    // Intentionally no-op: we do NOT toggle always-on-top off on blur.
-    // The setWindowFlags call required to remove WindowStaysOnTopHint
-    // unmaps the window on X11, which steals focus from the tool.
-    // The tool stays always-on-top while embedded; releaseNativeWindow
-    // handles removing it when the user detaches.
     _lastFocusState = false;
+    // Song is no longer the foreground window: drop always-on-top so the tool
+    // does not block whatever the user switched to. Tools toggle this in place
+    // (EWMH) rather than via Qt's setWindowFlags, so this no longer recreates
+    // the native window or steals focus.
+    _toggleAlwaysOnTop(false);
   });
 
   mainWindow.on('focus', () => {
     if (_lastFocusState === true) return; // already focused, skip
     _lastFocusState = true;
-    // Cancel any pending blur toggle (defensive, though blur is now a no-op)
-    if (_focusToggleTimer) {
-      clearTimeout(_focusToggleTimer);
-      _focusToggleTimer = null;
-    }
-    // Fire immediately: re-enabling always-on-top is safe and fast.
     _toggleAlwaysOnTop(true);
   });
 

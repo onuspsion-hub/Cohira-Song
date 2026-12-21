@@ -782,13 +782,25 @@ def _frame_margins(win):
 
 
 def _set_flag(win, flag, enabled):
-    """Set or clear a Qt.WindowType flag, keeping the window visible."""
-    from qtpy.QtCore import Qt
+    """Set or clear a Qt.WindowType flag, keeping the window visible.
+
+    NOTE: setWindowFlags() destroys and recreates the native window. Apply
+    several flags in ONE call where possible (see _set_flags).
+    """
+    _set_flags(win, [(flag, enabled)])
+
+
+def _set_flags(win, pairs):
+    """Apply several (flag, enabled) pairs in a single setWindowFlags call.
+
+    One call means one native-window recreation, not one per flag.
+    """
     flags = win.windowFlags()
-    if enabled:
-        flags |= flag
-    else:
-        flags &= ~flag
+    for flag, enabled in pairs:
+        if enabled:
+            flags |= flag
+        else:
+            flags &= ~flag
     win.setWindowFlags(flags)   # NB: this hides a visible window
     win.show()                  # ...so show it again
     try:
@@ -843,15 +855,157 @@ def _win_set_decorations(plugin, hidden=False):
         return {"success": False, "error": f"{type(exc).__name__}: {exc}"}
 
 
+def _ewmh_set_above(win_id, enabled):
+    """Add/remove _NET_WM_STATE_ABOVE via an EWMH client message.
+
+    Qt's setWindowFlags(WindowStaysOnTopHint) DESTROYS and recreates the
+    native window: the X window id changes and the WM briefly marks it
+    _NET_WM_STATE_DEMANDS_ATTENTION. That is why SONG's blur handler used to
+    be a no-op — toggling on every focus change was a visible flicker.
+
+    An EWMH client message changes the same state IN PLACE (same window id,
+    no recreation, no focus steal), so the toggle becomes cheap enough to do
+    on every focus change.
+
+    Returns True if the message was sent, False if X11/EWMH is unavailable
+    (Wayland, macOS, Windows) so the caller can fall back to Qt.
+    """
+    import ctypes
+    import ctypes.util
+
+    lib = ctypes.util.find_library("X11")
+    if not lib:
+        return False
+    try:
+        x11 = ctypes.CDLL(lib)
+    except OSError:
+        return False
+
+    class _ClientMessage(ctypes.Structure):
+        _fields_ = [
+            ("type", ctypes.c_int),
+            ("serial", ctypes.c_ulong),
+            ("send_event", ctypes.c_int),
+            ("display", ctypes.c_void_p),
+            ("window", ctypes.c_ulong),
+            ("message_type", ctypes.c_ulong),
+            ("format", ctypes.c_int),
+            ("data", ctypes.c_long * 5),
+        ]
+
+    class _Event(ctypes.Union):
+        _fields_ = [("xclient", _ClientMessage), ("pad", ctypes.c_long * 24)]
+
+    x11.XOpenDisplay.restype = ctypes.c_void_p
+    x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
+    x11.XDefaultRootWindow.restype = ctypes.c_ulong
+    x11.XDefaultRootWindow.argtypes = [ctypes.c_void_p]
+    x11.XInternAtom.restype = ctypes.c_ulong
+    x11.XInternAtom.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int]
+    x11.XSendEvent.restype = ctypes.c_int
+    x11.XSendEvent.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int,
+                               ctypes.c_long, ctypes.POINTER(_Event)]
+    x11.XSync.argtypes = [ctypes.c_void_p, ctypes.c_int]
+    x11.XCloseDisplay.argtypes = [ctypes.c_void_p]
+    x11.XCloseDisplay.restype = ctypes.c_int
+
+    dpy = x11.XOpenDisplay(None)
+    if not dpy:
+        return False
+    try:
+        root = x11.XDefaultRootWindow(dpy)
+        net_wm_state = x11.XInternAtom(dpy, b"_NET_WM_STATE", 0)
+        above = x11.XInternAtom(dpy, b"_NET_WM_STATE_ABOVE", 0)
+        ev = _Event()
+        ev.xclient.type = 33            # ClientMessage
+        ev.xclient.serial = 0
+        ev.xclient.send_event = 1       # True
+        ev.xclient.display = dpy
+        ev.xclient.window = int(win_id)
+        ev.xclient.message_type = net_wm_state
+        ev.xclient.format = 32
+        ev.xclient.data[0] = 1 if enabled else 0   # _NET_WM_STATE_ADD / _REMOVE
+        ev.xclient.data[1] = above
+        ev.xclient.data[2] = 0
+        ev.xclient.data[3] = 2          # source indication: pager/application
+        ev.xclient.data[4] = 0
+        # SubstructureRedirectMask | SubstructureNotifyMask
+        x11.XSendEvent(dpy, root, 0, 0xFFFFFF, ctypes.byref(ev))
+        x11.XSync(dpy, 0)
+        return True
+    finally:
+        x11.XCloseDisplay(dpy)
+
+
+def _win32_set_topmost(hwnd, enabled):
+    """Set/clear WS_EX_TOPMOST via SetWindowPos, in place (Windows).
+
+    The Windows equivalent of the EWMH path: SetWindowPos with HWND_TOPMOST /
+    HWND_NOTOPMOST changes the z-order without recreating the window, whereas
+    Qt's setWindowFlags(WindowStaysOnTopHint) destroys and rebuilds it.
+
+    Returns True if the call was made, False if this is not Windows.
+    """
+    import sys
+
+    if sys.platform != "win32":
+        return False
+    try:
+        import ctypes
+
+        HWND_TOPMOST = -1
+        HWND_NOTOPMOST = -2
+        SWP_NOSIZE = 0x0001
+        SWP_NOMOVE = 0x0002
+        SWP_NOACTIVATE = 0x0010
+        flags = SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE
+        insert_after = HWND_TOPMOST if enabled else HWND_NOTOPMOST
+
+        user32 = ctypes.windll.user32
+        # Explicit argtypes: HWND is a pointer-sized integer on 64-bit Windows,
+        # and the magic HWND_TOPMOST/-NOTOPMOST values are negative sentinels.
+        user32.SetWindowPos.argtypes = [
+            ctypes.c_void_p, ctypes.c_void_p,
+            ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+            ctypes.c_uint,
+        ]
+        user32.SetWindowPos.restype = ctypes.c_int
+        ok = user32.SetWindowPos(
+            ctypes.c_void_p(int(hwnd)), ctypes.c_void_p(insert_after),
+            0, 0, 0, 0, flags,
+        )
+        return bool(ok)
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def _win_set_always_on_top(plugin, enabled=True):
-    """Keep the Spyder window above other windows."""
+    """Keep the Spyder window above other windows.
+
+    Prefers an in-place toggle — EWMH on X11, SetWindowPos on Windows — so
+    repeated focus-driven toggles don't recreate the native window. Falls back
+    to Qt's WindowStaysOnTopHint where neither applies (macOS, Wayland).
+    """
+    import sys
+
     from qtpy.QtCore import Qt
     win = _main_window(plugin)
     if win is None:
         return {"success": False, "error": "No main window"}
     try:
-        _set_flag(win, Qt.WindowStaysOnTopHint, bool(enabled))
-        return {"success": True, "always_on_top": bool(enabled)}
+        enabled = bool(enabled)
+        used = "qt"
+        try:
+            win_id = int(win.winId())
+        except Exception:  # noqa: BLE001
+            win_id = None
+        if win_id and sys.platform == "win32" and _win32_set_topmost(win_id, enabled):
+            used = "win32"
+        elif win_id and _ewmh_set_above(win_id, enabled):
+            used = "ewmh"
+        else:
+            _set_flag(win, Qt.WindowStaysOnTopHint, enabled)
+        return {"success": True, "always_on_top": enabled, "via": used}
     except Exception as exc:  # noqa: BLE001
         return {"success": False, "error": f"{type(exc).__name__}: {exc}"}
 
@@ -869,9 +1023,10 @@ def _win_embed(plugin, x=0, y=0, width=1024, height=768,
     if win is None:
         return {"success": False, "error": "No main window"}
     try:
-        # 1. frame + stacking state first (this hides the window) ...
+        # 1. Strip the frame (one setWindowFlags call: it recreates the window).
+        #    always-on-top is applied afterwards via EWMH where available, so
+        #    it does not need to be part of this flag change.
         _set_flag(win, Qt.FramelessWindowHint, bool(frameless))
-        _set_flag(win, Qt.WindowStaysOnTopHint, bool(alwaysOnTop))
         # 2. ... then show and place it, now that the margins are settled.
         win.show()
         try:
@@ -881,6 +1036,9 @@ def _win_embed(plugin, x=0, y=0, width=1024, height=768,
             pass
         # 3. With no frame, the client rect IS the outer rect: no compensation.
         _apply_bounds(win, x, y, width, height)
+        # 4. Stacking state last: EWMH does it in place (no recreation).
+        if alwaysOnTop:
+            _win_set_always_on_top(plugin, True)
         g = win.frameGeometry()
         return {
             "success": True,
@@ -901,8 +1059,10 @@ def _win_release(plugin):
     if win is None:
         return {"success": False, "error": "No main window"}
     try:
-        _set_flag(win, Qt.FramelessWindowHint, False)
-        _set_flag(win, Qt.WindowStaysOnTopHint, False)
+        # One flag change: restoring decorations and clearing the stacking
+        # hint in the same setWindowFlags call (each call recreates the window).
+        _set_flags(win, [(Qt.FramelessWindowHint, False),
+                         (Qt.WindowStaysOnTopHint, False)])
         win.show()
         try:
             win.raise_()

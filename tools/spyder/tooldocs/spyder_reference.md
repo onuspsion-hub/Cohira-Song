@@ -97,6 +97,34 @@ console (via `run_script(method='debugfile'|'profilefile')`). Follow with
 | `get_current_dir` | — | `{folder}` |
 | `refresh_files` | — | `{success}` |
 
+## Window control (SONG panel embedding)
+
+SONG embeds the Spyder window into its panel by calling these JSON-RPC methods
+on the endpoint directly (not through `spyder.execute`). The same handlers are
+also reachable as `window_*` actions via `spyder.execute`.
+
+| Method | Params | Returns |
+|--------|--------|---------|
+| `window.embed` | `x`, `y`, `width`, `height`, `frameless?`, `alwaysOnTop?` | `{success, embed_config, frame_margins}` |
+| `window.set_position` | `x`, `y`, `width`, `height` | `{success, x, y, width, height}` |
+| `window.set_decorations` | `hidden` | `{success, decorations_hidden}` |
+| `window.set_always_on_top` | `enabled` | `{success, always_on_top, via}` |
+| `window.release` | — | `{success, released}` |
+
+`window.embed` strips the titlebar, places the window at the given bounds and
+keeps it on top. The geometry is re-applied after the frame is removed and
+converges on the measured outer rect, because `setWindowFlags()` hides the
+window and leaves Qt's frame margins stale for a moment.
+
+`window.set_always_on_top` toggles in place — EWMH on X11 (`via: "ewmh"`),
+`SetWindowPos` on Windows (`via: "win32"`) — and falls back to Qt's
+`setWindowStaysOnTopHint` (`via: "qt"`) where neither applies. The in-place
+paths do not recreate the native window, so SONG can toggle it on every focus
+change without a flicker; the Qt fallback does recreate it, so it is best used
+sparingly there.
+
+`window_get_geometry` (via `spyder.execute`) returns the current outer rect.
+
 ## Workflows
 
 ### Edit a file
