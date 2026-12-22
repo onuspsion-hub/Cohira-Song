@@ -642,14 +642,19 @@ mismatch. Configure the token in SONG's endpoint configuration.
 A `.songtool` package is a **gzipped tar archive** whose root contains the tool
 files plus `bridge_context.json`. This is the canonical, painless install path.
 
-Build it with the repo script:
+Build it with the script in the tools folder:
 
 ```bash
-node scripts/package-tool.mjs <tool-name> [--out <dir>]
-# e.g. node scripts/package-tool.mjs blender
+node tools/package-tool.mjs <tool-name> [--out <dir>]
+# e.g. node tools/package-tool.mjs blender
 ```
 
-The script excludes `__pycache__`, `.git`, `node_modules`, and `.zip`/`.songtool`/`.pyc` files.
+The script excludes `__pycache__`, `.git`, `node_modules`, `build`/`dist`,
+`*.egg-info`, and `.zip`/`.songtool`/`.pyc`/`.log` files. It refuses to package a
+directory with no `bridge_context.json`, strips ownership (`uid`/`gid` 0) and
+normalises mtimes, so rebuilding an unchanged tool produces a byte-identical
+package. Entries are listed explicitly — a directory entry and its files — so
+the archive has no duplicated members.
 
 Users install a `.songtool` by dragging it onto the SONG window (or via the
 External Tools tab). SONG extracts → validates → auto-assigns a free port →
