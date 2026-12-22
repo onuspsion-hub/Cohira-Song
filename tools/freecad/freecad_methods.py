@@ -964,25 +964,80 @@ def list_workbenches() -> dict:
 # ═══════════════════════════════════════════════════════════════════════════════
 
 def window_get_geometry() -> dict:
-    """Get the FreeCAD main window geometry."""
+    """Get the FreeCAD main window's outer rect."""
     try:
         mw = Gui.getMainWindow()
         if mw is None:
             return _err("No main window")
-        g = mw.geometry()
-        return _ok({"x": g.x(), "y": g.y(), "width": g.width(), "height": g.height()})
+        ox, oy, ow, oh = _outer_rect(mw) or (0, 0, 0, 0)
+        return _ok({"x": ox, "y": oy, "width": ow, "height": oh})
     except Exception as e:
         return _err(str(e))
 
 
+def _is_frameless(mw) -> bool:
+    """True if the window currently has no frame (titlebar / borders)."""
+    try:
+        from qtpy.QtCore import Qt
+        handle = mw.windowHandle()
+        if handle is not None and bool(handle.flags() & Qt.FramelessWindowHint):
+            return True
+        return bool(mw.windowFlags() & Qt.FramelessWindowHint)
+    except Exception:
+        return False
+
+
+def _frame_margins(mw):
+    """(left, top, right, bottom) frame margins of *mw*.
+
+    A frameless window has none — and Qt's frameGeometry() does not know that:
+    it keeps subtracting the frame it had before the frame was stripped, so
+    trusting it puts the window a titlebar too low. Short-circuit to zeros when
+    the window is frameless, and only ask Qt when there is really a frame.
+    """
+    if _is_frameless(mw):
+        return (0, 0, 0, 0)
+    try:
+        g = mw.geometry()
+        f = mw.frameGeometry()
+        return (g.left() - f.left(), g.top() - f.top(),
+                f.right() - g.right(), f.bottom() - g.bottom())
+    except Exception:
+        return (0, 0, 0, 0)
+
+
+def _outer_rect(mw):
+    """Current outer rect (x, y, width, height), or None.
+
+    Frameless: the client rect IS the outer rect and geometry() is exact.
+    Framed: frameGeometry() adds the margins.
+    """
+    try:
+        if _is_frameless(mw):
+            g = mw.geometry()
+            return g.x(), g.y(), g.width(), g.height()
+        f = mw.frameGeometry()
+        return f.x(), f.y(), f.width(), f.height()
+    except Exception:
+        return None
+
+
 def window_set_position(x: int = 0, y: int = 0, width: int = 1024, height: int = 768) -> dict:
-    """Move and resize the FreeCAD main window."""
+    """Move and resize the FreeCAD window (outer rect = the given bounds)."""
     try:
         mw = Gui.getMainWindow()
         if mw is None:
             return _err("No main window")
-        mw.setGeometry(int(x), int(y), int(width), int(height))
-        return _ok({"x": x, "y": y, "width": width, "height": height})
+        tx, ty = int(x), int(y)
+        tw, th = max(1, int(width)), max(1, int(height))
+        # setGeometry() sets the CLIENT rect, so while the titlebar is on the
+        # outer rect lands a titlebar below the request. Compensate with the
+        # current frame margins so the OUTER rect is what was asked for.
+        left, top, right, bottom = _frame_margins(mw)
+        mw.setGeometry(tx + left, ty + top,
+                       max(1, tw - left - right), max(1, th - top - bottom))
+        ox, oy, ow, oh = _outer_rect(mw) or (tx, ty, tw, th)
+        return _ok({"x": ox, "y": oy, "width": ow, "height": oh})
     except Exception as e:
         return _err(str(e))
 

@@ -748,19 +748,11 @@ def _apply_bounds(win, x, y, width, height):
         except Exception:  # noqa: BLE001
             pass
 
-    def _outer():
-        """Current outer rect as (x, y, w, h), or None."""
-        try:
-            f = win.frameGeometry()
-            return f.x(), f.y(), f.width(), f.height()
-        except Exception:  # noqa: BLE001
-            return None
-
     win.setGeometry(tx, ty, tw, th)
     _pump()
 
     for _ in range(4):
-        cur = _outer()
+        cur = _outer_rect(win)
         if cur is None:
             break
         cx, cy, cw, ch = cur
@@ -774,11 +766,32 @@ def _apply_bounds(win, x, y, width, height):
                         max(1, g.width() + dw), max(1, g.height() + dh))
         _pump()
 
-    return _outer() or (tx, ty, tw, th)
+    return _outer_rect(win) or (tx, ty, tw, th)
+
+
+def _is_frameless(win):
+    """True if the window currently has no frame (titlebar / borders)."""
+    try:
+        from qtpy.QtCore import Qt
+        handle = _window_handle(win)
+        if handle is not None and bool(handle.flags() & Qt.FramelessWindowHint):
+            return True
+        return bool(win.windowFlags() & Qt.FramelessWindowHint)
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def _frame_margins(win):
-    """Return (left, top, right, bottom) frame margins of *win*."""
+    """Return (left, top, right, bottom) frame margins of *win*.
+
+    A frameless window has NO margins — and Qt's frameGeometry() does not know
+    that: it keeps subtracting the frame it had before the frame was stripped
+    (32px top here), forever. Trusting it puts the window a titlebar too low
+    (and too short) on every placement. So short-circuit to zeros when the
+    window is frameless and only ask Qt when there really is a frame.
+    """
+    if _is_frameless(win):
+        return (0, 0, 0, 0)
     try:
         g = win.geometry()
         f = win.frameGeometry()
@@ -786,6 +799,22 @@ def _frame_margins(win):
                 f.right() - g.right(), f.bottom() - g.bottom())
     except Exception:  # noqa: BLE001
         return (0, 0, 0, 0)
+
+
+def _outer_rect(win):
+    """Current outer rect as (x, y, width, height), or None.
+
+    Frameless: the client rect IS the outer rect, and geometry() is exact
+    (frameGeometry() is stale). Framed: frameGeometry() adds the margins.
+    """
+    try:
+        if _is_frameless(win):
+            g = win.geometry()
+            return g.x(), g.y(), g.width(), g.height()
+        f = win.frameGeometry()
+        return f.x(), f.y(), f.width(), f.height()
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def _window_handle(win):
@@ -864,15 +893,12 @@ def _win_set_position(plugin, x=0, y=0, width=1024, height=768):
     if win is None:
         return {"success": False, "error": "No main window"}
     try:
-        left, top, right, bottom = _frame_margins(win)
-        # Compensate for whatever frame is currently on: grow the client rect
-        # by the margins so the OUTER rect lands on the requested bounds.
-        _apply_bounds(win, x + left, y + top,
-                      max(1, width - left - right),
-                      max(1, height - top - bottom))
-        g = win.frameGeometry()
-        return {"success": True, "x": g.x(), "y": g.y(),
-                "width": g.width(), "height": g.height()}
+        # _apply_bounds already converges on the OUTER rect, compensating for
+        # whatever frame is on. Do NOT pre-compensate here as well: adding the
+        # frame margins before it made the window land a titlebar too low.
+        _apply_bounds(win, x, y, width, height)
+        ox, oy, ow, oh = _outer_rect(win) or (x, y, width, height)
+        return {"success": True, "x": ox, "y": oy, "width": ow, "height": oh}
     except Exception as exc:  # noqa: BLE001
         return {"success": False, "error": f"{type(exc).__name__}: {exc}"}
 
@@ -883,9 +909,8 @@ def _win_get_geometry(plugin):
     if win is None:
         return {"success": False, "error": "No main window"}
     try:
-        g = win.frameGeometry()
-        return {"success": True, "x": g.x(), "y": g.y(),
-                "width": g.width(), "height": g.height()}
+        ox, oy, ow, oh = _outer_rect(win) or (0, 0, 0, 0)
+        return {"success": True, "x": ox, "y": oy, "width": ow, "height": oh}
     except Exception as exc:  # noqa: BLE001
         return {"success": False, "error": f"{type(exc).__name__}: {exc}"}
 
@@ -951,11 +976,11 @@ def _win_embed(plugin, x=0, y=0, width=1024, height=768,
             pass
         # 2. Place it; converges on the measured outer rect.
         _apply_bounds(win, x, y, width, height)
-        g = win.frameGeometry()
+        ox, oy, ow, oh = _outer_rect(win) or (x, y, width, height)
         return {
             "success": True,
             "embed_config": {
-                "x": g.x(), "y": g.y(), "width": g.width(), "height": g.height(),
+                "x": ox, "y": oy, "width": ow, "height": oh,
                 "frameless": bool(frameless), "alwaysOnTop": bool(alwaysOnTop),
             },
             "frame_margins": list(_frame_margins(win)),
