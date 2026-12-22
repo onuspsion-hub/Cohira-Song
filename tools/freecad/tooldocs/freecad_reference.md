@@ -375,16 +375,17 @@ handlers are reachable as `window_*` actions.
 | `window.release` | — | `{success, result: {released}}` |
 
 `window.embed` strips the titlebar, places the window at the given bounds and
-keeps it on top. The frame is stripped **first** and the geometry applied
-**after**, because `setWindowFlags()` hides the window and changes the frame
-margins — positioning before the strip lands in the wrong place.
+keeps it on top. Frame and stacking are set in one flag change **before** the
+geometry, because with the titlebar still on the client rect is offset from the
+outer rect — positioning before the strip lands in the wrong place.
 
-`window.set_always_on_top` toggles in place — EWMH on X11 (`via: "ewmh"`),
-`SetWindowPos` on Windows (`via: "win32"`) — falling back to Qt's
-`WindowStaysOnTopHint` (`via: "qt"`) where neither applies. The in-place paths
-do not recreate the native window, so SONG toggles it on every focus change
-(clearing it when SONG is not the foreground window) without a flicker; the Qt
-fallback does recreate the window.
+`window.set_always_on_top` toggles in place via Qt's own
+`QWindow.setFlags(WindowStaysOnTopHint)` on the window handle. That changes the
+flag on the **existing** native window, so it works the same on X11, Windows
+and macOS, and it does not recreate the window or steal focus — cheap enough
+for SONG to call on every focus change (it clears it when SONG is not the
+foreground window). (`QWidget.setWindowFlags()` would destroy and recreate the
+native window.) `via` is always `"qt"`.
 
 ---
 

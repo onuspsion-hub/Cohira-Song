@@ -113,15 +113,16 @@ also reachable as `window_*` actions via `spyder.execute`.
 
 `window.embed` strips the titlebar, places the window at the given bounds and
 keeps it on top. The geometry is re-applied after the frame is removed and
-converges on the measured outer rect, because `setWindowFlags()` hides the
-window and leaves Qt's frame margins stale for a moment.
+converges on the measured outer rect, because the frame margins are stale for
+a moment after a flag change.
 
-`window.set_always_on_top` toggles in place — EWMH on X11 (`via: "ewmh"`),
-`SetWindowPos` on Windows (`via: "win32"`) — and falls back to Qt's
-`setWindowStaysOnTopHint` (`via: "qt"`) where neither applies. The in-place
-paths do not recreate the native window, so SONG can toggle it on every focus
-change without a flicker; the Qt fallback does recreate it, so it is best used
-sparingly there.
+`window.set_always_on_top` toggles in place via Qt's own
+`QWindow.setFlags(WindowStaysOnTopHint)` on the window handle. That changes
+the flag on the **existing** native window, so it works the same on X11,
+Windows and macOS, and it does not recreate the window or steal focus —
+cheap enough for SONG to call on every focus change. (`QWidget.setWindowFlags()`
+would destroy and recreate the native window, which is what made an earlier
+attempt flicker.) `via` is always `"qt"`.
 
 `window_get_geometry` (via `spyder.execute`) returns the current outer rect.
 

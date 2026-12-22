@@ -988,206 +988,127 @@ def window_set_position(x: int = 0, y: int = 0, width: int = 1024, height: int =
 
 
 def window_set_decorations(hidden: bool = False) -> dict:
-    """Show or hide window decorations (title bar, borders)."""
+    """Show or hide window decorations (title bar, borders), in place."""
     try:
+        from qtpy.QtCore import Qt
         mw = Gui.getMainWindow()
         if mw is None:
             return _err("No main window")
-        flags = mw.windowFlags()
-        if hidden:
-            mw.setWindowFlags(flags | 0x00000800)  # Qt.FramelessWindowHint
-        else:
-            mw.setWindowFlags(flags & ~0x00000800)
-        mw.show()
-        return _ok({"decorations_hidden": hidden})
+        _set_flags(mw, [(Qt.FramelessWindowHint, bool(hidden))])
+        return _ok({"decorations_hidden": bool(hidden)})
     except Exception as e:
         return _err(str(e))
 
 
-# ── In-place always-on-top ──────────────────────────────────────────────────
-# Qt's setWindowFlags(WindowStaysOnTopHint) DESTROYS and recreates the native
-# window (the X id changes and the WM briefly marks it
-# _NET_WM_STATE_DEMANDS_ATTENTION), so toggling it on every SONG focus change
-# flickered. These two helpers change the same state IN PLACE instead, so the
-# toggle is cheap enough for SONG to do on every blur/focus.
+# ── Window flags, set IN PLACE ──────────────────────────────────────────────
+# QWindow.setFlags() changes the flag on the EXISTING native window, so the
+# window is not recreated and focus is not stolen. QWidget.setWindowFlags()
+# destroys and recreates it (new X window id, focus steal) — that is what made
+# a focus-driven always-on-top toggle flicker, and why this goes through the
+# QWindow handle instead. Fully portable: X11, Windows, macOS.
+#
+# NB: the widget and its QWindow keep SEPARATE flag sets — after a
+# QWindow.setFlags() the widget's own windowFlags() is stale, so every flag
+# change must go through _set_flags. Mixing in a widget-level setWindowFlags()
+# would rebuild from the stale copy and silently drop these flags.
 
-def _ewmh_set_above(win_id: int, enabled: bool) -> bool:
-    """Add/remove _NET_WM_STATE_ABOVE via an EWMH client message (X11).
+def _set_flags(mw, pairs) -> None:
+    """Apply several (flag, enabled) pairs to the FreeCAD window, in place."""
+    from qtpy.QtCore import Qt
+    from qtpy.QtWidgets import QApplication
 
-    Returns True if the message was sent, False if X11/EWMH is unavailable
-    (Wayland, Windows, macOS) so the caller can fall back to Qt.
-    """
-    import ctypes
-    import ctypes.util
-
-    lib = ctypes.util.find_library("X11")
-    if not lib:
-        return False
+    handle = None
     try:
-        x11 = ctypes.CDLL(lib)
-    except OSError:
-        return False
-
-    class _ClientMessage(ctypes.Structure):
-        _fields_ = [
-            ("type", ctypes.c_int),
-            ("serial", ctypes.c_ulong),
-            ("send_event", ctypes.c_int),
-            ("display", ctypes.c_void_p),
-            ("window", ctypes.c_ulong),
-            ("message_type", ctypes.c_ulong),
-            ("format", ctypes.c_int),
-            ("data", ctypes.c_long * 5),
-        ]
-
-    class _Event(ctypes.Union):
-        _fields_ = [("xclient", _ClientMessage), ("pad", ctypes.c_long * 24)]
-
-    x11.XOpenDisplay.restype = ctypes.c_void_p
-    x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
-    x11.XDefaultRootWindow.restype = ctypes.c_ulong
-    x11.XDefaultRootWindow.argtypes = [ctypes.c_void_p]
-    x11.XInternAtom.restype = ctypes.c_ulong
-    x11.XInternAtom.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int]
-    x11.XSendEvent.restype = ctypes.c_int
-    x11.XSendEvent.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int,
-                               ctypes.c_long, ctypes.POINTER(_Event)]
-    x11.XSync.argtypes = [ctypes.c_void_p, ctypes.c_int]
-    x11.XCloseDisplay.argtypes = [ctypes.c_void_p]
-    x11.XCloseDisplay.restype = ctypes.c_int
-
-    dpy = x11.XOpenDisplay(None)
-    if not dpy:
-        return False
-    try:
-        root = x11.XDefaultRootWindow(dpy)
-        net_wm_state = x11.XInternAtom(dpy, b"_NET_WM_STATE", 0)
-        above = x11.XInternAtom(dpy, b"_NET_WM_STATE_ABOVE", 0)
-        ev = _Event()
-        ev.xclient.type = 33            # ClientMessage
-        ev.xclient.send_event = 1       # True
-        ev.xclient.display = dpy
-        ev.xclient.window = int(win_id)
-        ev.xclient.message_type = net_wm_state
-        ev.xclient.format = 32
-        ev.xclient.data[0] = 1 if enabled else 0   # _NET_WM_STATE_ADD / _REMOVE
-        ev.xclient.data[1] = above
-        ev.xclient.data[2] = 0
-        ev.xclient.data[3] = 2          # source: pager/application
-        ev.xclient.data[4] = 0
-        # SubstructureRedirectMask | SubstructureNotifyMask
-        x11.XSendEvent(dpy, root, 0, 0xFFFFFF, ctypes.byref(ev))
-        x11.XSync(dpy, 0)
-        return True
-    finally:
-        x11.XCloseDisplay(dpy)
-
-
-def _win32_set_topmost(hwnd: int, enabled: bool) -> bool:
-    """Set/clear WS_EX_TOPMOST via SetWindowPos, in place (Windows).
-
-    Returns True if the call was made, False if this is not Windows.
-    """
-    import sys
-
-    if sys.platform != "win32":
-        return False
-    try:
-        import ctypes
-
-        HWND_TOPMOST = -1
-        HWND_NOTOPMOST = -2
-        SWP_NOSIZE = 0x0001
-        SWP_NOMOVE = 0x0002
-        SWP_NOACTIVATE = 0x0010
-        flags = SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE
-        insert_after = HWND_TOPMOST if enabled else HWND_NOTOPMOST
-
-        user32 = ctypes.windll.user32
-        # Explicit argtypes: HWND is pointer-sized on 64-bit Windows, and the
-        # HWND_TOPMOST/-NOTOPMOST values are negative sentinels.
-        user32.SetWindowPos.argtypes = [
-            ctypes.c_void_p, ctypes.c_void_p,
-            ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
-            ctypes.c_uint,
-        ]
-        user32.SetWindowPos.restype = ctypes.c_int
-        ok = user32.SetWindowPos(
-            ctypes.c_void_p(int(hwnd)), ctypes.c_void_p(insert_after),
-            0, 0, 0, 0, flags,
-        )
-        return bool(ok)
+        handle = mw.windowHandle()
     except Exception:
-        return False
+        handle = None
+    if handle is None:
+        try:
+            mw.createWinId()
+            handle = mw.windowHandle()
+        except Exception:
+            handle = None
+
+    if handle is not None:
+        try:
+            flags = handle.flags()
+            for flag, enabled in pairs:
+                flags = (flags | flag) if enabled else (flags & ~flag)
+            handle.setFlags(flags)
+            QApplication.processEvents()
+            return
+        except Exception:
+            pass  # fall through to the widget-level path
+
+    flags = mw.windowFlags()
+    for flag, enabled in pairs:
+        flags = (flags | flag) if enabled else (flags & ~flag)
+    mw.setWindowFlags(flags)   # recreates the native window
+    mw.show()
+    QApplication.processEvents()
 
 
 def window_set_always_on_top(enabled: bool = True) -> dict:
     """Keep the FreeCAD window on top of other windows.
 
-    Toggles in place where possible — EWMH on X11, SetWindowPos on Windows — so
-    SONG can call this on every focus change without the window being recreated
-    (Qt's setWindowFlags fallback does recreate it, which is why the in-place
-    paths exist). The result reports which path was used in `via`.
+    Uses Qt's own QWindow.setFlags(WindowStaysOnTopHint) — portable across
+    X11, Windows and macOS — which changes the flag on the existing native
+    window: no window recreation, no focus steal. Cheap enough for SONG to
+    call on every focus change.
     """
-    import sys
-
     try:
+        from qtpy.QtCore import Qt
         mw = Gui.getMainWindow()
         if mw is None:
             return _err("No main window")
         enabled = bool(enabled)
-        via = "qt"
-        try:
-            win_id = int(mw.winId())
-        except Exception:
-            win_id = None
-        if win_id and sys.platform == "win32" and _win32_set_topmost(win_id, enabled):
-            via = "win32"
-        elif win_id and _ewmh_set_above(win_id, enabled):
-            via = "ewmh"
-        else:
-            flags = mw.windowFlags()
-            if enabled:
-                mw.setWindowFlags(flags | 0x00040000)  # Qt.WindowStaysOnTopHint
-            else:
-                mw.setWindowFlags(flags & ~0x00040000)
-            mw.show()
-        return _ok({"always_on_top": enabled, "via": via})
+        _set_flags(mw, [(Qt.WindowStaysOnTopHint, enabled)])
+        return _ok({"always_on_top": enabled, "via": "qt"})
     except Exception as e:
         return _err(str(e))
+
 
 
 def window_embed(x: int = 0, y: int = 0, width: int = 1024, height: int = 768,
                  frameless: bool = True, alwaysOnTop: bool = True) -> dict:
     """Configure the window for panel embedding.
 
-    ORDER MATTERS: the frame is stripped FIRST and the geometry applied AFTER,
-    because setWindowFlags() hides the window and changes the frame margins, so
-    a position set before the strip lands in the wrong place. Always-on-top is
-    applied last, through the in-place path, so it does not cost another
-    window recreation.
+    Frame and stacking are set in ONE in-place QWindow flag change, then the
+    geometry is applied: with no frame the client rect IS the outer rect, so
+    the bounds land exactly. Order still matters — the frame has to be off
+    before the geometry is set, or the titlebar shifts the position.
     """
     result = {"success": True, "embed_config": {
         "x": x, "y": y, "width": width, "height": height,
         "frameless": frameless, "alwaysOnTop": alwaysOnTop,
     }}
-    dec = window_set_decorations(frameless)
-    if not dec.get("success"):
-        result["decorations_error"] = dec.get("error")
+    try:
+        from qtpy.QtCore import Qt
+        mw = Gui.getMainWindow()
+        if mw is None:
+            return _err("No main window")
+        _set_flags(mw, [(Qt.FramelessWindowHint, bool(frameless)),
+                        (Qt.WindowStaysOnTopHint, bool(alwaysOnTop))])
+    except Exception as e:
+        result["flags_error"] = str(e)
     pos = window_set_position(x, y, width, height)
     if not pos.get("success"):
         result["position_error"] = pos.get("error")
-    top = window_set_always_on_top(alwaysOnTop)
-    if not top.get("success"):
-        result["always_on_top_error"] = top.get("error")
     return result
 
 
 def window_release() -> dict:
-    """Restore the window to normal state (undo embed)."""
-    top = window_set_always_on_top(False)
-    dec = window_set_decorations(False)
-    return _ok({"released": True, "decorations": dec, "always_on_top": top})
+    """Restore the window to normal state (undo embed), in one flag change."""
+    try:
+        from qtpy.QtCore import Qt
+        mw = Gui.getMainWindow()
+        if mw is None:
+            return _err("No main window")
+        _set_flags(mw, [(Qt.FramelessWindowHint, False),
+                        (Qt.WindowStaysOnTopHint, False)])
+        return _ok({"released": True})
+    except Exception as e:
+        return _err(str(e))
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
