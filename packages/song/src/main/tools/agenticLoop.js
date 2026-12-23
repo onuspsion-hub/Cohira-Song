@@ -242,7 +242,10 @@ async function agenticLoop(callOnce, messages, opts = {}) {
       }
 
       opts.signal?.throwIfAborted();
-      let toolContext = opts.toolContext || null;
+      const toolContext = {
+        ...(opts.toolContext || {}),
+        signal: opts.signal,
+      };
       try {
         const result = await executeTool(tc.function.name, args, toolContext);
         // Strip special/control tokens (e.g. <|endoftext|>) from tool results

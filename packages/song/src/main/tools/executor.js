@@ -58,9 +58,9 @@ async function executeTool(name, args, toolContext) {
       case 'write_file':return await toolWriteFile(args, toolContext);
       case 'list_dir':  return await toolListDir(args, toolContext);
       case 'grep':                  return await toolGrep(args, toolContext);
-      case 'web_search':            return await toolWebSearch(args);
-      case 'web_research':          return await toolWebResearch(args);
-      case 'web_query':             return await toolWebQuery(args);
+      case 'web_search':            return await toolWebSearch(args, toolContext);
+      case 'web_research':          return await toolWebResearch(args, toolContext);
+      case 'web_query':             return await toolWebQuery(args, toolContext);
       case 'current_time':          return toolCurrentTime();
       case 'turn_index':            return toolTurnIndex(args, toolContext);
       case 'turn_lookup':           return await toolTurnLookup(args, toolContext);

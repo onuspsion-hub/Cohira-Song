@@ -5,6 +5,7 @@
 
 const dns = require('dns/promises');
 const net = require('net');
+const researchBrowser = require('../researchBrowser');
 
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 const DEFAULT_MAX_CHARS = 20000;
@@ -59,6 +60,21 @@ function clampMaxChars(value) {
   const parsed = Number(value);
   if (!Number.isFinite(parsed) || parsed <= 0) return DEFAULT_MAX_CHARS;
   return Math.min(Math.max(Math.floor(parsed), 1000), MAX_OUTPUT_CHARS);
+}
+
+function createRequestController(signal, timeoutMs) {
+  const controller = new AbortController();
+  const onAbort = () => controller.abort(signal?.reason);
+  if (signal?.aborted) onAbort();
+  else signal?.addEventListener('abort', onAbort, { once: true });
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  return {
+    signal: controller.signal,
+    cleanup() {
+      clearTimeout(timeout);
+      signal?.removeEventListener('abort', onAbort);
+    },
+  };
 }
 
 function decodeHtmlEntities(text) {
@@ -205,16 +221,44 @@ async function readResponseText(response) {
   return Buffer.concat(chunks.map(chunk => Buffer.from(chunk))).toString('utf8');
 }
 
-async function toolWebSearch(args = {}) {
+async function toolWebSearch(args = {}, toolContext = null) {
   const query = typeof args.query === 'string' ? args.query.trim() : '';
   if (!query) return 'Error: "query" is required';
 
   const maxResults = Math.min(Math.max(Number(args.max_results) || 5, 1), 10);
+  const timeoutMs = Math.min(Math.max(Number(args.timeout_ms) || 15000, 1000), 30000);
   const url = new URL('https://duckduckgo.com/html/');
   url.searchParams.set('q', query);
+  let fallbackRequestController = null;
 
   try {
+    if (researchBrowser.isAvailable()) {
+      const page = await researchBrowser.browser.navigate(url.toString(), {
+        timeoutMs,
+        signal: toolContext?.signal,
+        extractor: researchBrowser.SEARCH_EXTRACTOR,
+      });
+      const results = (page.results || []).map(result => ({
+        title: stripHtml(result.title),
+        url: decodeDuckDuckGoUrl(result.url),
+        snippet: stripHtml(result.snippet),
+      })).filter(result => /^https?:\/\//i.test(result.url)).slice(0, maxResults);
+
+      if (!results.length && /captcha|anomaly-modal|unusual traffic|automated queries|enable javascript/i.test(page.bodyText || page.text || '')) {
+        return 'Error: web_search was challenged by the search provider. Try again later or use another source.';
+      }
+      if (!results.length) {
+        return /no results found for/i.test(page.bodyText || '')
+          ? `Search query: ${query}\nNo search results were found.`
+          : 'Error: web_search received an unrecognized response from the search provider.';
+      }
+
+      return formatSearchResults(query, results);
+    }
+
+    fallbackRequestController = createRequestController(toolContext?.signal, timeoutMs);
     const response = await fetch(url, {
+      signal: fallbackRequestController.signal,
       headers: {
         'user-agent': USER_AGENT,
         accept: 'text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.8'
@@ -251,19 +295,25 @@ async function toolWebSearch(args = {}) {
       return 'Error: web_search received an unrecognized response from the search provider.';
     }
 
-    return [
-      `Search query: ${query}`,
-      '',
-      ...results.flatMap((item, index) => [
-        `${index + 1}. ${item.title}`,
-        `URL: ${item.url}`,
-        item.snippet ? `Snippet: ${item.snippet}` : '',
-        ''
-      ])
-    ].filter(Boolean).join('\n');
+    return formatSearchResults(query, results);
   } catch (error) {
     return `Error: web_search failed for "${query}": ${error.message || String(error)}`;
+  } finally {
+    fallbackRequestController?.cleanup();
   }
+}
+
+function formatSearchResults(query, results) {
+  return [
+    `Search query: ${query}`,
+    '',
+    ...results.flatMap((item, index) => [
+      `${index + 1}. ${item.title}`,
+      `URL: ${item.url}`,
+      item.snippet ? `Snippet: ${item.snippet}` : '',
+      ''
+    ])
+  ].filter(Boolean).join('\n');
 }
 
 function parseSearchResults(searchText) {
@@ -319,11 +369,14 @@ function isLikelyUsefulFetchResult(text) {
   if (/^Error:/i.test(value)) return false;
   if (/Status:\s+4\d\d|Status:\s+5\d\d/i.test(value)) return false;
   if (/Access Denied|captcha|enable javascript|temporarily unavailable/i.test(value)) return false;
-  const body = value.split(/\n\n/).slice(1).join('\n\n').trim();
-  return body.length >= 300;
+  const lines = value.split(/\r?\n/);
+  while (lines.length && /^(?:URL|Status|Content-Type|Title|Description|Query|Matched snippets):/i.test(lines[0])) {
+    lines.shift();
+  }
+  return lines.join('\n').trim().length >= 300;
 }
 
-async function toolWebResearch(args = {}) {
+async function toolWebResearch(args = {}, toolContext = null) {
   const query = typeof args.query === 'string' ? args.query.trim() : '';
   if (!query) return 'Error: "query" is required';
 
@@ -332,7 +385,10 @@ async function toolWebResearch(args = {}) {
   const pageChars = Math.min(Math.max(Number(args.page_chars) || 8000, 2000), 20000);
   const searchQuery = buildResearchSearchQuery(query);
   const fetchQuery = buildResearchFetchQuery(query);
-  const searchResult = await toolWebSearch({ query: searchQuery, max_results: maxResults });
+  const searchResult = await toolWebSearch(
+    { query: searchQuery, max_results: maxResults, timeout_ms: args.timeout_ms },
+    toolContext
+  );
   if (/^Error:/i.test(searchResult)) return `Error: web_research failed: ${searchResult}`;
   const searchItems = parseSearchResults(searchResult);
 
@@ -354,7 +410,7 @@ async function toolWebResearch(args = {}) {
       max_chars: pageChars,
       timeout_ms: args.timeout_ms || 15000,
       include_links: false
-    });
+    }, toolContext);
     if (!isLikelyUsefulFetchResult(page)) continue;
     fetched.push({
       title: item.title,
@@ -388,19 +444,43 @@ async function toolWebResearch(args = {}) {
   ].filter(Boolean).join('\n');
 }
 
-async function toolWebQuery(args = {}) {
+async function toolWebQuery(args = {}, toolContext = null) {
   const maxChars = clampMaxChars(args.max_chars);
   const includeLinks = args.include_links !== false;
   const timeoutMs = Math.min(Math.max(Number(args.timeout_ms) || 15000, 1000), 30000);
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  const requestController = createRequestController(toolContext?.signal, timeoutMs);
   let parsedUrl;
 
   try {
+    if (researchBrowser.isAvailable()) {
+      const page = await researchBrowser.browser.navigate(args.url, {
+        timeoutMs,
+        signal: toolContext?.signal,
+        extractor: researchBrowser.PAGE_EXTRACTOR,
+      });
+      const snippets = findQuerySnippets(page.text || '', args.query);
+      const bodyText = snippets.length ? snippets.join('\n\n---\n\n') : (page.text || '');
+      const links = args.include_links === false ? [] : (page.links || []).slice(0, 25);
+      const sections = [
+        `URL: ${page.finalUrl || args.url}`,
+        `Status: ${page.statusCode || 200} ${page.statusText || (page.statusCode >= 400 ? 'Error' : 'OK')}`.trim(),
+        page.contentType ? `Content-Type: ${page.contentType}` : '',
+        page.title ? `Title: ${cleanInlineText(page.title)}` : '',
+        page.description ? `Description: ${cleanInlineText(page.description)}` : '',
+        args.query ? `Query: ${args.query}` : '',
+        snippets.length ? `Matched snippets: ${snippets.length}` : '',
+        '',
+        truncate(bodyText, maxChars)
+      ].filter(section => section !== '').join('\n');
+      if (!links.length) return sections;
+      const linkLines = links.map(link => `- ${cleanInlineText(link.text) || link.url}: ${link.url}`).join('\n');
+      return `${sections}\n\nLinks:\n${linkLines}`;
+    }
+
     parsedUrl = await normalizeUrl(args.url);
     const response = await fetch(parsedUrl, {
       redirect: 'follow',
-      signal: controller.signal,
+      signal: requestController.signal,
       headers: {
         'user-agent': USER_AGENT,
         accept: 'text/html,application/xhtml+xml,text/plain,application/json;q=0.9,*/*;q=0.8'
@@ -443,7 +523,7 @@ async function toolWebQuery(args = {}) {
     }
     return `Error: web_query failed for ${parsedUrl || args.url || 'URL'}: ${error.message || String(error)}`;
   } finally {
-    clearTimeout(timeout);
+    requestController.cleanup();
   }
 }
 

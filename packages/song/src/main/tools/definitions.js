@@ -126,7 +126,7 @@ const TOOL_DEFINITIONS = [
     type: 'function',
     function: {
       name: 'web_search',
-      description: 'Search the public web and return result titles, URLs, and snippets. Prefer web_research for current facts, weather, news, prices, and other questions where the answer must be grounded in fetched source content.',
+      description: 'Search the public web in an isolated browser and return rendered result titles, URLs, and snippets. Prefer web_research for current facts, weather, news, prices, and other questions where the answer must be grounded in fetched source content.',
       strict: false,
       parameters: {
         type: 'object',
@@ -138,6 +138,10 @@ const TOOL_DEFINITIONS = [
           max_results: {
             type: 'integer',
             description: 'Maximum number of results to return. Defaults to 5; allowed range 1-10.'
+          },
+          timeout_ms: {
+            type: 'integer',
+            description: 'Search timeout in milliseconds. Defaults to 15000; maximum 30000.'
           }
         },
         required: ['query']
@@ -148,7 +152,7 @@ const TOOL_DEFINITIONS = [
     type: 'function',
     function: {
       name: 'web_query',
-      description: 'Fetch an http(s) URL and return model-readable page text, title, description, status, and useful links. Use this when the user asks for current web content, asks you to inspect a URL, or needs you to parse a web page. Optional query terms return focused snippets from the page.',
+      description: 'Open an http(s) URL in an isolated browser and return rendered, model-readable page text, title, description, status, and useful links. Use this for JavaScript-rendered sites, current web content, or inspection of a specific URL. Optional query terms return focused snippets from the page.',
       strict: false,
       parameters: {
         type: 'object',
@@ -182,7 +186,7 @@ const TOOL_DEFINITIONS = [
     type: 'function',
     function: {
       name: 'web_research',
-      description: 'Search the public web, fetch the most useful public result pages, and return source-grounded current context with URLs. Prefer this for current facts, weather, news, prices, and general web lookup when the user did not provide a specific URL.',
+      description: 'Search the public web in an isolated browser, render the most useful result pages, and return source-grounded current context with URLs. Prefer this for current facts, weather, news, prices, and general web lookup when the user did not provide a specific URL.',
       strict: false,
       parameters: {
         type: 'object',
@@ -202,6 +206,10 @@ const TOOL_DEFINITIONS = [
           page_chars: {
             type: 'integer',
             description: 'Maximum characters to keep from each fetched page. Defaults to 8000; allowed range 2000-20000.'
+          },
+          timeout_ms: {
+            type: 'integer',
+            description: 'Per-navigation timeout in milliseconds. Defaults to 15000; maximum 30000.'
           }
         },
         required: ['query']

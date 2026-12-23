@@ -55,6 +55,7 @@ const windowManager = require('./windowManager');
 const toolInstaller = require('./toolInstaller');
 const venvManager = require('./venvManager');
 const webViewManager = require('./webViewManager');
+const researchBrowser = require('./researchBrowser');
 const mcpManager = require('./mcpManager');
 
 // ============================================================================
@@ -1601,6 +1602,7 @@ app.on('will-quit', () => {
 
   // WebContentsView cleanup
   try { webViewManager.destroy(); } catch (_) {}
+  try { researchBrowser.browser.destroy(); } catch (_) {}
 
   // Process management
   try { globalStore.killAllProcesses(); } catch (_) {}

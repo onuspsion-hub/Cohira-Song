@@ -7,6 +7,7 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const assert = require('assert');
+const { EventEmitter } = require('events');
 
 const providers = require('./providers.js');
 const workspaces = require('./workspaces.js');
@@ -969,6 +970,120 @@ async function verifyExplicitWebTools() {
   }
 }
 
+async function verifyBrowserBackedWebTools() {
+  const researchBrowser = require('./researchBrowser');
+  const { toolWebQuery, toolWebSearch, toolWebResearch } = require('./tools/webQueryTool');
+  const redirected = 'https://example.test/final';
+  const validated = [];
+  let currentUrl = '';
+  let permissionGranted = null;
+
+  class FakeSession extends EventEmitter {
+    setPermissionRequestHandler(handler) {
+      this.permissionHandler = handler;
+    }
+  }
+
+  class FakeWebContents extends EventEmitter {
+    constructor() {
+      super();
+      this.destroyed = false;
+      this.session = new FakeSession();
+    }
+    isDestroyed() { return this.destroyed; }
+    setWindowOpenHandler(handler) { this.windowOpenHandler = handler; }
+    loadURL(url) {
+      currentUrl = url;
+      queueMicrotask(() => {
+        if (url.endsWith('/start')) {
+          let prevented = false;
+          this.emit('will-redirect', { preventDefault: () => { prevented = true; } }, redirected, false, true);
+          assert.strictEqual(prevented, true);
+        } else {
+          this.emit('did-finish-load');
+        }
+      });
+      return Promise.resolve();
+    }
+    stop() {}
+    close() { this.destroyed = true; }
+    getURL() { return currentUrl; }
+    async executeJavaScript() {
+      return {
+        title: 'Rendered page',
+        description: 'Rendered description',
+        text: 'Current rendered content '.repeat(30),
+        links: [{ text: 'Next', url: 'https://example.test/next' }],
+        contentType: 'text/html',
+        finalUrl: currentUrl,
+      };
+    }
+  }
+
+  const webContents = new FakeWebContents();
+  const research = researchBrowser.createWebResearchBrowser({
+    settleMs: 0,
+    validateUrl: async url => {
+      const parsed = new URL(url);
+      validated.push(parsed.toString());
+      return parsed;
+    },
+    createView: () => ({ webContents, setBounds: () => {} }),
+  });
+
+  const page = await research.navigate('https://example.test/start');
+  assert.strictEqual(page.finalUrl, redirected);
+  assert.deepStrictEqual(validated, ['https://example.test/start', redirected, redirected]);
+  assert.deepStrictEqual(webContents.windowOpenHandler({ url: 'https://example.test/popup' }), { action: 'deny' });
+  webContents.session.permissionHandler(null, 'media', granted => { permissionGranted = granted; }, {});
+  assert.strictEqual(permissionGranted, false);
+  research.destroy();
+  assert.strictEqual(webContents.destroyed, true);
+
+  const originalAvailable = researchBrowser.isAvailable;
+  const originalNavigate = researchBrowser.browser.navigate;
+  const originalPageExtractor = researchBrowser.PAGE_EXTRACTOR;
+  const originalSearchExtractor = researchBrowser.SEARCH_EXTRACTOR;
+  const abortController = new AbortController();
+  try {
+    researchBrowser.isAvailable = () => true;
+    researchBrowser.browser.navigate = async (url, options) => {
+      assert.strictEqual(options.signal, abortController.signal);
+      if (options.extractor === originalSearchExtractor) {
+        return {
+          finalUrl: url,
+          bodyText: 'Rendered search results',
+          results: [{ title: 'Example', url: 'https://example.test/article', snippet: 'Search snippet' }],
+        };
+      }
+      assert.strictEqual(options.extractor, originalPageExtractor);
+      return {
+        title: 'Rendered article',
+        description: 'JavaScript content',
+        text: 'rendered article body '.repeat(30),
+        links: [{ text: 'Related', url: 'https://example.test/related' }],
+        contentType: 'text/html',
+        finalUrl: url,
+      };
+    };
+
+    const queryResult = await toolWebQuery({ url: 'https://example.test/article' }, { signal: abortController.signal });
+    assert.match(queryResult, /Status: 200 OK/);
+    assert.match(queryResult, /JavaScript content/);
+    assert.match(queryResult, /rendered article body/);
+
+    const searchResult = await toolWebSearch({ query: 'example' }, { signal: abortController.signal });
+    assert.match(searchResult, /URL: https:\/\/example\.test\/article/);
+
+    const researchResult = await toolWebResearch({ query: 'example', max_pages: 1 }, { signal: abortController.signal });
+    assert.match(researchResult, /Fetched source pages:/);
+    assert.match(researchResult, /Rendered article|rendered article body/);
+  } finally {
+    researchBrowser.isAvailable = originalAvailable;
+    researchBrowser.browser.navigate = originalNavigate;
+  }
+}
+
 async function verifyWebSearchResponses() {
   const { toolWebSearch, toolWebResearch } = require('./tools/webQueryTool');
   const originalFetch = global.fetch;
@@ -1331,7 +1446,7 @@ function verifyTurnIndexMigration() {
   }
 }
 
-verifyArchiveLookup().then(verifyPreparationAbort).then(verifyToolLoopAbort).then(verifyFileToolsWithInMemoryWorkspace).then(verifyFrozenToolResult).then(verifyStableProviderRequests).then(verifyTurnContextPrefix).then(verifyTurnContextPersistence).then(verifyTurnIndexMigration).then(verifyExplicitWebTools).then(verifyWebSearchResponses).then(verifyToolLaunchEnvironment).then(verifyMcpCommandResolution).then(verifyVenvPreservation).then(verifyBundledPython).then(verifyCorruptSecretPreservation).then(verifySecureCredentialWrites).then(verifyWindowsInferencePaths).then(() => {
+verifyArchiveLookup().then(verifyPreparationAbort).then(verifyToolLoopAbort).then(verifyFileToolsWithInMemoryWorkspace).then(verifyFrozenToolResult).then(verifyStableProviderRequests).then(verifyTurnContextPrefix).then(verifyTurnContextPersistence).then(verifyTurnIndexMigration).then(verifyExplicitWebTools).then(verifyBrowserBackedWebTools).then(verifyWebSearchResponses).then(verifyToolLaunchEnvironment).then(verifyMcpCommandResolution).then(verifyVenvPreservation).then(verifyBundledPython).then(verifyCorruptSecretPreservation).then(verifySecureCredentialWrites).then(verifyWindowsInferencePaths).then(() => {
   console.log('✓ Fix 17: archived context is available in bounded pages');
   console.log('✓ Fix 18: stopping during routing or context preparation cancels the turn');
   console.log('✓ Fix 19: stopping prevents additional tool calls');
