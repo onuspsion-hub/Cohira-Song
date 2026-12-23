@@ -1,709 +1,336 @@
-# SONG API Reference
+# Song API Reference
 
-This document describes the APIs available in SONG: the Orchestrator REST API, Bridge Protocol, and IPC interface.
+This document describes the interfaces Song exposes:
+
+- the Orchestrator local HTTP API (port 9000)
+- the tool contract (JSON-RPC 2.0 over HTTP)
+- the IPC interface between renderer and main
+- the model-facing tool surface
 
 ## Table of Contents
 
-- [Orchestrator REST API](#orchestrator-rest-api)
-- [Bridge Protocol](#bridge-protocol)
+- [Orchestrator HTTP API](#orchestrator-http-api)
+- [Tool Contract](#tool-contract)
 - [IPC Interface](#ipc-interface)
 - [Tool Execution API](#tool-execution-api)
 
-## Orchestrator REST API
+---
 
-The Orchestrator runs an Express server on port 9000 for external tool integration.
+## Orchestrator HTTP API
+
+`src/main/orchestrator.js` runs a plain Node `http` server bound to `127.0.0.1:9000`.
+It is **not** Express, and it is not reachable from other machines.
+
+Mutating routes (`POST /services`, `POST /start`, `POST /stop`) require a bearer token
+equal to the process secret. The secret is generated at startup as
+`crypto.randomBytes(32).toString('hex')`, or taken from the
+`Cohira_ORCHESTRATOR_SECRET` environment variable. Read routes are open on loopback.
 
 ### Base URL
 
 ```
-http://localhost:9000
+http://127.0.0.1:9000
 ```
 
-### Endpoints
+### GET /services
 
-#### GET /api/status
-
-Returns the current status of SONG.
+Lists every registered tool with its current status.
 
 **Response:**
+
 ```json
-{
-  "status": "running",
-  "version": "1.0.0",
-  "activeTool": "tool-id",
-  "workspaces": 3
-}
+[
+  {
+    "toolId": "blender",
+    "port": 7332,
+    "status": "running",
+    "manifest": { "id": "blender", "name": "Blender 3D", "…": "…" },
+    "pid": 41233
+  }
+]
 ```
 
-#### POST /api/tools/:id/command
+`status` is derived from the live process registry: a tracked child process reports
+`"running"`, a recorded `"stopped"` is reported as `"idle"`.
 
-Send a command to a specific tool.
+### POST /services
+
+Registers or updates a service record. **Requires auth.**
 
 **Request:**
+
 ```json
 {
-  "command": "execute_code",
-  "params": {
-    "code": "print('Hello')",
-    "language": "python"
-  }
-}
-```
-
-**Response:**
-```json
-{
-  "success": true,
-  "result": "Hello",
-  "executionTime": 45
-}
-```
-
-#### GET /api/tools/:id/status
-
-Get the status of a tool.
-
-**Response:**
-```json
-{
-  "id": "tool-id",
-  "name": "My Tool",
-  "status": "running",
+  "id": "my-tool",
+  "type": "bridge",
   "port": 7331,
-  "pid": 12345
+  "status": "idle",
+  "manifest": { "…": "…" }
 }
 ```
 
-#### POST /api/chat/message
+`id` and `type` are required; anything else is optional. Returns
+`{ "success": true, "toolId": "my-tool", "message": "…" }`, or HTTP 400 with
+`{ "error": "…", "code": "VALIDATION_ERROR" }`.
 
-Send a message to the chat system.
-
-**Request:**
-```json
-{
-  "message": "Hello, AI!",
-  "workspaceId": "workspace-uuid",
-  "includeContext": true
-}
-```
-
-**Response:**
-```json
-{
-  "messageId": "msg-uuid",
-  "status": "streaming",
-  "sessionId": "session-uuid"
-}
-```
-
-#### GET /api/workspaces
-
-List all workspaces.
-
-**Response:**
-```json
-{
-  "workspaces": [
-    {
-      "id": "workspace-uuid",
-      "name": "Project Alpha",
-      "documentCount": 5,
-      "messageCount": 42
-    }
-  ]
-}
-```
-
-#### POST /api/workspaces
-
-Create a new workspace.
-
-**Request:**
-```json
-{
-  "name": "New Project",
-  "systemPrompt": "You are a helpful assistant..."
-}
-```
-
-**Response:**
-```json
-{
-  "id": "new-workspace-uuid",
-  "name": "New Project",
-  "createdAt": "2024-01-15T10:30:00Z"
-}
-```
-
-## Bridge Protocol
-
-The Bridge Protocol enables external tools to integrate with SONG via TCP and UDP.
-
-### Discovery (UDP)
-
-Tools broadcast their presence via UDP to port 7399.
-
-**Beacon Format:**
-```json
-{
-  "type": "bridge_register",
-  "service_id": "a1b2c3d4-...",
-  "port": 7331,
-  "host": "127.0.0.1",
-  "application": "My Tool",
-  "description": "What your tool does",
-  "context": { ... }
-}
-```
-
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `type` | string | yes | Must be `"bridge_register"` |
-| `service_id` | string | yes | Stable UUID for this tool instance |
-| `port` | number | yes | TCP port SONG should connect to |
-| `host` | string | no | Bind address (default `"127.0.0.1"`) |
-| `application` | string | no | Human-readable tool name |
-| `description` | string | no | Short description |
-| `context` | object | no | Full manifest (same as bridge_context.json) |
-
-### Registration
-
-SONG responds to beacons by connecting to the tool's TCP port.
-
-### Communication (TCP)
-
-Tools run a TCP server and accept line-delimited JSON messages.
-
-**Every message is exactly one line of JSON, terminated by `\n`.**
-
-#### Request Format (SONG → Tool)
+### GET /health
 
 ```json
-{"id": 1, "code": "window.setGeometry(100, 200, 800, 600)"}
+{ "status": "ok", "uptime": 128.44 }
 ```
 
-| Field | Type | Description |
-|-------|------|-------------|
-| `id` | number | Request ID, echoed back in response |
-| `code` | string | Python code to execute in the tool's namespace |
+### GET /codeview/workspaces
 
-#### Response Format (Tool → SONG)
+Returns the CodeView workspace info (`codeview.cv_info()`), read-only.
 
-```json
-{"id": 1, "result": "None", "stdout": "", "error": null}
-```
+### GET /codeview/content?name=…
 
-| Field | Type | Description |
-|-------|------|-------------|
-| `id` | number | Echoed from request |
-| `result` | string | `repr()` of the expression result, or `null` |
-| `stdout` | string | Anything printed during execution |
-| `error` | string or null | Traceback if an exception occurred, `null` on success |
+Returns the content of one CodeView workspace. `name` is required; a missing
+parameter yields HTTP 400.
 
-#### Ping (SONG → Tool)
+### POST /start?id=…
 
-```json
-{"ping": true}
-```
+Launches the tool with the given id. **Requires auth.**
 
-#### Pong (Tool → SONG)
+The launch command comes from the service record (`launchCommand` / `workingDir`),
+falling back to the manifest's legacy `command` / `args` / `cwd` fields. The child
+process is tracked in the process registry, its stdout/stderr are logged, and its
+exit clears the active tool if it was the active one.
 
-```json
-{"alive": true, "port": 7335, "service_id": "a1b2c3d4-...", "context": {...}}
-```
+**Responses:**
 
-#### Save Context (SONG → Tool)
+| Status | Body |
+|--------|------|
+| 200 | `{ "success": true, "toolId": "…", "status": "running", "pid": 1234 }` |
+| 400 | `{ "error": "Missing toolId query parameter" }` |
+| 404 | `{ "error": "Tool not registered", "code": "TOOL_NOT_FOUND", "toolId": "…" }` |
+| 409 | `{ "error": "Tool already running", "toolId": "…", "pid": 1234 }` |
+| 500 | `{ "error": "…" }` |
 
-```json
-{"save_context": {"application": "my-tool", "capabilities": [...]}}
-```
+### POST /stop?id=…
 
-#### Save Response (Tool → SONG)
+Stops the running tool. **Requires auth.** Sends `SIGTERM`, then `SIGKILL` after 5
+seconds if the process has not exited.
 
-```json
-{"saved": true, "path": "/path/to/bridge_context.json"}
-```
+| Status | Body |
+|--------|------|
+| 200 | `{ "success": true, "toolId": "…", "status": "idle", "pid": 1234 }` |
+| 400 | `{ "error": "Missing toolId query parameter" }` |
+| 404 | `{ "error": "Tool not running: my-tool" }` |
 
-### Supported Methods
+### WebSocket `/codeview/ws`
 
-#### execute_code
-
-Execute code in the tool's environment.
-
-**Parameters:**
-| Name | Type | Required | Description |
-|------|------|----------|-------------|
-| code | string | Yes | Code to execute |
-| language | string | Yes | Programming language |
-| timeout | number | No | Timeout in milliseconds |
-
-**Result:**
-| Name | Type | Description |
-|------|------|-------------|
-| output | string | Standard output |
-| error | string | Standard error |
-| exitCode | number | Process exit code |
-| executionTime | number | Execution time in ms |
-
-#### read_file
-
-Read a file from the workspace.
-
-**Parameters:**
-| Name | Type | Required | Description |
-|------|------|----------|-------------|
-| path | string | Yes | File path |
-| encoding | string | No | File encoding (default: utf8) |
-
-**Result:**
-| Name | Type | Description |
-|------|------|-------------|
-| content | string | File contents |
-| size | number | File size in bytes |
-| modified | string | Last modified timestamp |
-
-#### write_file
-
-Write to a file in the workspace.
-
-**Parameters:**
-| Name | Type | Required | Description |
-|------|------|----------|-------------|
-| path | string | Yes | File path |
-| content | string | Yes | Content to write |
-| encoding | string | No | File encoding |
-
-**Result:**
-| Name | Type | Description |
-|------|------|-------------|
-| success | boolean | Write success |
-| bytesWritten | number | Bytes written |
-
-#### get_context
-
-Get the tool's current context.
-
-**Result:**
-| Name | Type | Description |
-|------|------|-------------|
-| workspace | string | Current workspace ID |
-| files | array | Open files |
-| selection | object | Current selection |
-
-## IPC Interface
-
-IPC communication between main and renderer processes.
-
-### Renderer to Main
-
-#### chat:send
-
-Send a chat message.
-
-**Payload:**
-```javascript
-{
-  message: "Hello!",
-  workspaceId: "workspace-uuid",
-  attachments: []
-}
-```
-
-**Returns:** `Promise<{sessionId, messageId}>`
-
-#### chat:clear
-
-Clear the current chat session.
-
-**Returns:** `Promise<void>`
-
-#### tool:launch
-
-Launch an external tool.
-
-**Payload:**
-```javascript
-"tool-uuid"
-```
-
-**Returns:** `Promise<{success, pid}>`
-
-#### tool:stop
-
-Stop a running tool.
-
-**Payload:**
-```javascript
-"tool-uuid"
-```
-
-**Returns:** `Promise<void>`
-
-#### file:upload
-
-Upload a document.
-
-**Payload:**
-```javascript
-{
-  path: "/path/to/file.pdf",
-  name: "document.pdf",
-  type: "application/pdf"
-}
-```
-
-**Returns:** `Promise<{documentId, chunks}>`
-
-#### config:save
-
-Save configuration.
-
-**Payload:**
-```javascript
-{
-  providers: [...],
-  services: [...],
-  theme: {...}
-}
-```
-
-**Returns:** `Promise<void>`
-
-#### config:load
-
-Load configuration.
-
-**Returns:** `Promise<config>`
-
-#### state:get
-
-Get current state.
-
-**Returns:** `Promise<state>`
-
-### Main to Renderer
-
-#### chat:stream-chunk
-
-Streaming response chunk.
-
-**Payload:**
-```javascript
-{
-  sessionId: "session-uuid",
-  content: "chunk of text",
-  index: 5
-}
-```
-
-#### chat:stream-end
-
-Streaming complete.
-
-**Payload:**
-```javascript
-{
-  sessionId: "session-uuid",
-  fullResponse: "complete response"
-}
-```
-
-#### chat:tool-call
-
-Tool call detected.
-
-**Payload:**
-```javascript
-{
-  sessionId: "session-uuid",
-  toolCall: {
-    name: "shell",
-    arguments: { command: "ls -la" }
-  }
-}
-```
-
-#### chat:tool-result
-
-Tool execution result.
-
-**Payload:**
-```javascript
-{
-  sessionId: "session-uuid",
-  toolCallId: "call-uuid",
-  result: { output: "...", error: null }
-}
-```
-
-#### tool:status
-
-Tool status update.
-
-**Payload:**
-```javascript
-{
-  toolId: "tool-uuid",
-  status: "running", // or "stopped", "error"
-  pid: 12345
-}
-```
-
-#### tool:discovered
-
-New tool discovered.
-
-**Payload:**
-```javascript
-{
-  name: "New Tool",
-  port: 7332,
-  manifest: {...}
-}
-```
-
-#### state:change
-
-State update.
-
-**Payload:**
-```javascript
-{
-  key: "activeTool",
-  value: "tool-uuid"
-}
-```
-
-#### file:upload-progress
-
-Upload progress.
-
-**Payload:**
-```javascript
-{
-  documentId: "doc-uuid",
-  progress: 45, // percent
-  status: "processing"
-}
-```
-
-#### file:upload-complete
-
-Upload complete.
-
-**Payload:**
-```javascript
-{
-  documentId: "doc-uuid",
-  chunks: 12,
-  status: "complete"
-}
-```
-
-## Tool Execution API
-
-Tools available to the AI for execution.
-
-### shell
-
-Execute shell commands.
-
-**Schema:**
-```json
-{
-  "name": "shell",
-  "description": "Execute a shell command",
-  "parameters": {
-    "type": "object",
-    "properties": {
-      "command": {
-        "type": "string",
-        "description": "Command to execute"
-      },
-      "timeout": {
-        "type": "number",
-        "description": "Timeout in milliseconds",
-        "default": 30000
-      }
-    },
-    "required": ["command"]
-  }
-}
-```
-
-**Example:**
-```json
-{
-  "name": "shell",
-  "arguments": {
-    "command": "ls -la",
-    "timeout": 5000
-  }
-}
-```
-
-### read_file
-
-Read file contents.
-
-**Schema:**
-```json
-{
-  "name": "read_file",
-  "description": "Read a file",
-  "parameters": {
-    "type": "object",
-    "properties": {
-      "path": {
-        "type": "string",
-        "description": "File path"
-      },
-      "offset": {
-        "type": "number",
-        "description": "Start offset"
-      },
-      "limit": {
-        "type": "number",
-        "description": "Max lines to read"
-      }
-    },
-    "required": ["path"]
-  }
-}
-```
-
-### write_file
-
-Write to a file.
-
-**Schema:**
-```json
-{
-  "name": "write_file",
-  "description": "Write to a file",
-  "parameters": {
-    "type": "object",
-    "properties": {
-      "path": {
-        "type": "string",
-        "description": "File path"
-      },
-      "content": {
-        "type": "string",
-        "description": "Content to write"
-      },
-      "append": {
-        "type": "boolean",
-        "description": "Append mode",
-        "default": false
-      }
-    },
-    "required": ["path", "content"]
-  }
-}
-```
-
-### grep_search
-
-Search files with regex.
-
-**Schema:**
-```json
-{
-  "name": "grep_search",
-  "description": "Search files",
-  "parameters": {
-    "type": "object",
-    "properties": {
-      "pattern": {
-        "type": "string",
-        "description": "Search pattern (regex)"
-      },
-      "path": {
-        "type": "string",
-        "description": "Directory to search"
-      },
-      "include": {
-        "type": "string",
-        "description": "File pattern"
-      }
-    },
-    "required": ["pattern", "path"]
-  }
-}
-```
-
-### list_dir
-
-List directory contents.
-
-**Schema:**
-```json
-{
-  "name": "list_dir",
-  "description": "List directory",
-  "parameters": {
-    "type": "object",
-    "properties": {
-      "path": {
-        "type": "string",
-        "description": "Directory path"
-      }
-    },
-    "required": ["path"]
-  }
-}
-```
-
-### web_search
-
-Search the web.
-
-**Schema:**
-```json
-{
-  "name": "web_search",
-  "description": "Search the web",
-  "parameters": {
-    "type": "object",
-    "properties": {
-      "query": {
-        "type": "string",
-        "description": "Search query"
-      },
-      "num_results": {
-        "type": "number",
-        "description": "Number of results",
-        "default": 5
-      }
-    },
-    "required": ["query"]
-  }
-}
-```
-
-### fetch_webpage
-
-Fetch webpage content.
-
-**Schema:**
-```json
-{
-  "name": "fetch_webpage",
-  "description": "Fetch a webpage",
-  "parameters": {
-    "type": "object",
-    "properties": {
-      "url": {
-        "type": "string",
-        "description": "URL to fetch"
-      }
-    },
-    "required": ["url"]
-  }
-}
-```
+A WebSocket upgrade on the same port. Clients receive `{ "type": "codeview-changed" }`
+whenever a CodeView workspace changes. Any other upgrade path is destroyed.
 
 ---
 
-For configuration options, see CONFIGURATION.md.
+## Tool Contract
+
+An external tool is a **separate process** that speaks JSON-RPC 2.0 over HTTP and ships
+a `bridge_context.json` manifest. Song owns the process and the port; the tool never
+assigns its own port.
+
+### Lifecycle
+
+1. Song installs the `.songtool` package into `<userData>/plugins/<toolId>/`
+2. Song installs `requirements.txt` into a shared Python venv
+3. Song runs the install hook (if the manifest declares one)
+4. Song launches `<venv-python> <entry> --port <port>` with `Cohira_BRIDGE_PORT` set
+5. Song POSTs `rpc.discover` to `http://127.0.0.1:<port>`
+6. Discovered methods become callable tools for the model
+7. On stop, Song terminates the process it tracks
+
+### JSON-RPC requests
+
+```json
+{ "jsonrpc": "2.0", "id": 1, "method": "blender.execute", "params": { "action": "get_objects" } }
+```
+
+Success:
+
+```json
+{ "jsonrpc": "2.0", "id": 1, "result": { "objects": ["Cube"] } }
+```
+
+Error:
+
+```json
+{ "jsonrpc": "2.0", "id": 1, "error": { "code": -32602, "message": "Invalid params" } }
+```
+
+Standard error codes: `-32700` parse, `-32600` invalid request, `-32601` method not
+found, `-32602` invalid params, `-32603` internal.
+
+### rpc.discover
+
+Returns the method descriptors the model will see:
+
+```json
+{
+  "methods": [
+    {
+      "name": "blender.execute",
+      "description": "Execute a Blender operation (unified entry point)",
+      "params": {
+        "type": "object",
+        "properties": {
+          "action": { "type": "string", "description": "Operation name" },
+          "params": { "type": "object", "description": "Arguments" }
+        },
+        "required": ["action"]
+      }
+    }
+  ],
+  "transport": ["http"]
+}
+```
+
+A plain string array of method names is also accepted. If `rpc.discover` fails, Song
+falls back to the manifest's `methods` field.
+
+### WebSocket push
+
+Advertise `"transport": ["http", "websocket"]` and Song opens a WebSocket to the same
+port (`http` → `ws`). Messages without an `id` are treated as server pushes and
+forwarded to the model:
+
+```json
+{ "jsonrpc": "2.0", "method": "blender.job_completed", "params": { "job_id": "…", "status": "completed", "result": { "…": "…" } } }
+```
+
+While a turn is in flight the push is injected into the next model call; with no turn
+running, Song auto-resumes the model with the push as a user message.
+
+### Window control methods
+
+For `windowType: "native"` tools, Song calls these to embed the application window:
+
+| Method | Params |
+|--------|--------|
+| `window.set_position` | `{x, y, width, height}` |
+| `window.set_decorations` | `{hidden: bool}` |
+| `window.set_always_on_top` | `{enabled: bool}` |
+| `window.embed` | `{x, y, width, height, frameless, alwaysOnTop}` |
+| `window.release` | `{}` |
+
+These are reserved for Song's docking bridge — the model must not call them.
+
+### Manifest fields
+
+See [SONG-RPC-TOOL-GUIDE.md](../../../SONG-RPC-TOOL-GUIDE.md) for the complete
+`bridge_context.json` reference, the async-job pattern, and MCP server declaration.
+
+---
+
+## IPC Interface
+
+The renderer talks to the main process only through `window.songApi`, exposed by
+`src/main/preload.js` with `contextBridge` (context isolation on, node integration off).
+About 148 methods are exposed, mapping onto roughly 140 distinct `ipcMain.handle`
+channels (some channels are registered from more than one module).
+
+### Representative renderer → main channels
+
+| Channel | Purpose |
+|---------|---------|
+| `workspace:list` / `:get` / `:create` / `:update` / `:delete` | Workspace CRUD |
+| `workspace:chat` | Send a message and run a turn |
+| `workspace:history` | Load conversation history |
+| `workspace:abort` | Cancel the in-flight turn |
+| `document:upload` / `:list` / `:search` / `:stats` | Document library |
+| `tool:list-installed` | List installed tools |
+| `tool:install-package` / `:install-package-with-progress` | Install a `.songtool` |
+| `tool:launch` / `:stop` | Tool process lifecycle |
+| `provider:list` / `:update` / `:list-models` | Provider configuration |
+| `jsonrpc:list-endpoints` / `:execute-tool` | JSON-RPC endpoints |
+| `mcp:list-servers` / `:connect-server` | MCP servers |
+| `internal-tools:get-all` / `:set-enabled` | Built-in tool toggles |
+| `theme:get` / `:save` | Theme settings |
+| `config:open` | Open the configuration window on a tab |
+
+### Representative main → renderer channels
+
+| Channel | Purpose |
+|---------|---------|
+| `workspace:chat-stream` | New or updated message |
+| `workspace:assistant-stream-started` / `-ended` | Turn boundaries |
+| `workspace:tool-call-started` / `-completed` | Tool-call bubbles |
+| `active-tool-changed` | Active tool changed |
+| `tool-primed` | Tool activated; its docs are loaded in CodeView |
+| `tool-status-updated` | Tool process status changed |
+| `services-updated` | Installed-tool list changed |
+| `tool:package-install-result` | `.songtool` install outcome |
+| `config:init` / `config:switch-tab` | Configuration window handshake |
+| `jsonrpc:event` / `workspace:push-event` | Async push from a tool |
+
+### Sender checks
+
+Privileged handlers call `assertSenderRole(event, 'configuration', …)` from
+`src/main/ipcAuth.js`, which resolves the sender window from its `file://` URL
+(`configuration.html` → `configuration`, `index.html` → `main`). A call from the wrong
+window is rejected.
+
+---
+
+## Tool Execution API
+
+### The model's tool surface
+
+The model sees one flat list of function definitions, assembled per request from:
+
+- **35 built-in tools** — `shell`, `read_file`, `write_file`, `list_dir`, `grep`,
+  `image_open`, `web_search`, `web_query`, `web_research`, `current_time`,
+  `turn_index`, `turn_lookup`, `install_songtool`, `update_songtool`, `activate_tool`,
+  and 20 `cv_*` CodeView tools
+- **MCP tools** — `mcp_{serverId}_{toolName}`
+- **JSON-RPC tools** — `{endpointId}_{methodName}`
+
+Each built-in can be disabled by the user in the **Internal Tools** tab; disabled tools
+are omitted from the request.
+
+### Dispatch
+
+`executeTool(name, args, toolContext)` in `src/main/tools/executor.js` routes by prefix:
+
+```javascript
+if (name.startsWith('mcp_'))     return await executeMcpTool(name, args);
+if (name.startsWith('jsonrpc_')) return await executeJsonRpcTool(name, args);
+switch (name) { case 'shell': … case 'cv_open': … }
+```
+
+Results are stringified and appended as a `tool` message. Large results are truncated
+(`truncateContent`, 50 000 chars) or, for JSON-RPC, stashed into a CodeView workspace
+once they exceed 8 000 chars.
+
+### The agentic loop
+
+`tools/agenticLoop.js` runs up to **200 rounds**:
+
+1. Call the model with the enabled tool definitions
+2. Collect `tool_calls` for the round
+3. Execute each call, appending the result as a `tool` message
+4. Repeat until the model returns a response with no tool calls
+
+Cancellation is checked between rounds via `AbortSignal`; tool calls already in flight
+when the user stops are not started.
+
+### Error results
+
+Tools return structured errors rather than throwing:
+
+```json
+{ "error": "Unknown action: frobnicate", "hint": "Call list_actions" }
+```
+
+The model is instructed to read the `hint` field. Built-in tool failures come back as
+the string `Error executing tool '<name>': <message>`.
+
+---
+
+## See also
+
+- [ARCHITECTURE.md](ARCHITECTURE.md) — process model and data flows
+- [MODULES.md](MODULES.md) — module-by-module exports
+- [CONFIGURATION.md](CONFIGURATION.md) — files and settings
+- [SONG-RPC-TOOL-GUIDE.md](../../../SONG-RPC-TOOL-GUIDE.md) — building a tool

@@ -13,7 +13,7 @@ async function initExternalToolsTab() {
   document.getElementById('btn-refresh-tools').addEventListener('click', loadExternalTools);
   document.getElementById('btn-add-tool').addEventListener('click', showAddToolPanel);
   document.getElementById('btn-clear-all-tools').addEventListener('click', clearAllTools);
-  document.getElementById('btn-install-defaults').addEventListener('click', installDefaultTools);
+  document.getElementById('btn-browse-tools').addEventListener('click', openToolsFolder);
 
   // Listen for service updates
   window.songApi.onServicesUpdated(() => {
@@ -37,7 +37,7 @@ function renderExternalToolList() {
   container.innerHTML = '';
 
   if (externalTools.length === 0) {
-    container.innerHTML = '<div class="empty-state"><strong>No tools registered</strong>Add a bridge tool from a local directory or install the defaults.</div>';
+    container.innerHTML = '<div class="empty-state"><strong>No tools installed</strong>Click Get Tools to download the .songtool files you want, then click Add Tool.</div>';
     return;
   }
 
@@ -558,20 +558,16 @@ async function clearAllTools() {
   }
 }
 
-async function installDefaultTools() {
-  try {
-    showStatus('Installing default tools…', 'info');
-    const result = await window.songApi.installBundledTools();
-    if (result.success) {
-      const msg = result.installed.length > 0
-        ? `Installed ${result.installed.length} tool(s): ${result.installed.join(', ')}`
-        : 'No new tools to install (all already present).';
-      showStatus(msg, 'success');
-    } else {
-      showStatus(`Install completed with errors: ${result.failed.length} failed.`, 'error');
-    }
-    await loadExternalTools();
-  } catch (error) {
-    showStatus('Failed to install default tools: ' + error.message, 'error');
+/**
+ * Open the public tools folder in the user's browser. Song does not preload
+ * tools — people download only the .songtool packages they want.
+ */
+const TOOLS_URL = 'https://github.com/onuspsion-hub/Cohira-Song/tree/main/tools';
+
+function openToolsFolder() {
+  if (window.songApi?.openExternal) {
+    window.songApi.openExternal(TOOLS_URL);
+  } else {
+    window.open(TOOLS_URL, '_blank');
   }
 }

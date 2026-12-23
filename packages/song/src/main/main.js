@@ -395,10 +395,6 @@ function registerAllIpcHandlers() {
   // Tool installer IPC handlers
   toolInstaller.registerIpcHandlers(ipcMain);
 
-  // Bundled tool installer IPC handler (manual "Install default tools" trigger)
-  const bundledToolInstaller = require('./bundledToolInstaller');
-  bundledToolInstaller.registerIpcHandler(ipcMain);
-
   // MCP IPC handlers
   ipcMain.handle('mcp:list-servers', () => {
     try {
@@ -1471,17 +1467,9 @@ app.whenReady().then(async () => {
     logger.error({ error: venvResult.error }, '[App] Failed to setup shared venv');
   }
 
-  // First-run: install bundled tools if no tools are registered yet
-  if (stateManager.isFirstRun()) {
-    logger.info('[App] First run detected — installing bundled tools...');
-    try {
-      const bundledToolInstaller = require('./bundledToolInstaller');
-      const result = await bundledToolInstaller.installBundledTools();
-      logger.info({ result }, '[App] Bundled tools installation complete');
-    } catch (err) {
-      logger.error({ err: err.message }, '[App] Bundled tools installation failed');
-    }
-  }
+  // Tools are not preloaded. Users install the ones they want from the public
+  // tools folder (see TOOLS_URL in src/renderer/config/toolsTab.js) via the
+  // External Tools tab, or by dropping a .songtool file on the window.
 
   // Register plugin-manager IPC handlers
   const { registerPluginIpc } = require('./pluginManager');

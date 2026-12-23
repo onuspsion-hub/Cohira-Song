@@ -49,7 +49,11 @@ const detailStopBtn     = document.getElementById('detail-stop-btn');
 // Toolbar refs
 const refreshBtn        = document.getElementById('refresh-btn');
 const removeAllBtn      = document.getElementById('remove-all-btn');
-const installDefaultsBtn = document.getElementById('install-defaults-btn');
+const browseToolsBtn    = document.getElementById('browse-tools-btn');
+
+// Song does not preload tools. This opens the public tools folder so the user
+// can download only the .songtool packages they actually want.
+const TOOLS_URL = 'https://github.com/onuspsion-hub/Cohira-Song/tree/main/tools';
 
 // ============================================================================
 // HELPERS
@@ -392,25 +396,12 @@ if (removeAllBtn) {
   });
 }
 
-if (installDefaultsBtn) {
-  installDefaultsBtn.addEventListener('click', async () => {
-    installDefaultsBtn.disabled = true;
-    setStatus('Installing default tools…', 'info');
-    try {
-      const result = await songApi.installBundledTools();
-      if (result.success) {
-        const msg = result.installed.length > 0
-          ? `✓ Installed ${result.installed.length} tool(s): ${result.installed.join(', ')}`
-          : '✓ No new tools to install (all already present).';
-        setStatus(msg, 'ok');
-      } else {
-        setStatus(`Install completed with errors: ${result.failed.length} failed.`, 'error');
-      }
-      await loadTools();
-    } catch (err) {
-      setStatus(`Install defaults failed: ${err.message}`, 'error');
-    } finally {
-      installDefaultsBtn.disabled = false;
+if (browseToolsBtn) {
+  browseToolsBtn.addEventListener('click', () => {
+    if (songApi?.openExternal) {
+      songApi.openExternal(TOOLS_URL);
+    } else {
+      window.open(TOOLS_URL, '_blank');
     }
   });
 }

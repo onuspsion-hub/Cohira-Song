@@ -17,7 +17,7 @@ function renderToolSelector(tools) {
   window._lastToolList = tools || [];
   const current = toolSelectorEl.value;
 
-  toolSelectorEl.innerHTML = '<option value="">No external tool</option>';
+  toolSelectorEl.innerHTML = '<option value="">No tool</option>';
 
   // Filter to dockable tools: must have a launch command.
   // Native tools (no uiUrl) can be docked; web tools can be detached.

@@ -31,9 +31,8 @@ function handleActiveToolChanged(payload) {
     activeToolId = null;
     activeToolPort = null;
     currentSystemPrompt = '';
-    updateStatusIndicator('stopped', 'No external tool active');
-    updateSystemPromptDisplay('No external tool active.\nSelect or start an external tool to see its context prompt.');
-    appendSystemMessage('No external tool active');
+    updateStatusIndicator('idle', 'Ready');
+    updateSystemPromptDisplay('No tool selected.\nChoose a tool to see what it can do.');
     updateStartStopButtons(null);
     window._nativeToolEmbedded = false;
     showPlaceholder();

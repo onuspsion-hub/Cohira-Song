@@ -56,7 +56,10 @@ describe('OpenAI-compatible providers', () => {
     expect(providerIds).not.toContain('lm-studio');
     expect(providerIds).not.toContain('local-ai');
     expect(getProviderDefinition('cohira-local')?.label).toBe('Cohira Local');
-    expect(getProviderDefinition('ollama')?.apiFormat).toBe('openai-compatible');
+    // Ollama stays on its native /api/chat format: that endpoint is the only
+    // one that honours num_ctx / num_predict (via `options`), and chatView.js
+    // keys its native-API branch off this exact value.
+    expect(getProviderDefinition('ollama')?.apiFormat).toBe('ollama');
   });
 
   it('does not fall back to OpenAI payloads for custom-format providers without adapters', () => {

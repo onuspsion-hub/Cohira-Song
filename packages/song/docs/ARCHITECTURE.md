@@ -49,7 +49,7 @@ The main process runs Node.js and has full access to system resources. All modul
 | `main.js` | `src/main/main.js` | Application lifecycle, window creation, IPC registration |
 | `chatView.js` | `src/main/chatView.js` | Chat session management, streaming responses |
 | `providers.js` | `src/main/providers.js` | Unified LLM provider interface |
-| `shellTools.js` | `src/main/tools/index.js` | Tool definitions and agentic execution |
+| `tools/` | `src/main/tools/` | Tool definitions, dispatch, and the agentic loop |
 | `vectorStore.js` | `src/main/vectorStore.js` | File-based vector database |
 | `sqliteVectorStore.js` | `src/main/sqliteVectorStore.js` | SQLite-backed vector store with FTS5 |
 | `embedders.js` | `src/main/embedders.js` | Text embedding generation |
@@ -57,10 +57,13 @@ The main process runs Node.js and has full access to system resources. All modul
 | `chunkingUtils.js` | `src/main/chunkingUtils.js` | Text chunking and extraction |
 | `toolManager.js` | `src/main/toolManager.js` | Tool registration and lifecycle |
 | `toolInstaller.js` | `src/main/toolInstaller.js` | Tool installation and dependency management |
-| `orchestrator.js` | `src/main/orchestrator.js` | REST API server for external tools |
-| `tcpBridge.js` | `src/main/tcpBridge.js` | TCP client for tool communication |
-| `udpDiscovery.js` | `src/main/udpDiscovery.js` | Tool auto-discovery |
-| `nativeEmbedding.js` | `src/main/nativeEmbedding.js` | Native window control (Qt/Tk/wx/GTK/Electron) |
+| `orchestrator.js` | `src/main/orchestrator.js` | Local HTTP API (port 9000) for tool/service state |
+| `networkManager.js` | `src/main/networkManager.js` | Orchestrator lifecycle and service registration |
+| `jsonRpcManager.js` | `src/main/jsonRpcManager.js` | JSON-RPC 2.0 client (HTTP + WebSocket push) |
+| `jsonRpcState.js` | `src/main/jsonRpcState.js` | Persisted JSON-RPC endpoint configs |
+| `mcpManager.js` | `src/main/mcpManager.js` | MCP client (stdio / SSE / streamable HTTP) |
+| `mcpState.js` | `src/main/mcpState.js` | Persisted MCP server configs |
+| `nativeEmbedding.js` | `src/main/nativeEmbedding.js` | Native window control (Qt/Tk/wx/GTK/UNO) |
 | `electronBridge.js` | `src/main/electronBridge.js` | JSON-based window control for Electron tools |
 | `windowManager.js` | `src/main/windowManager.js` | BrowserWindow management |
 | `webViewManager.js` | `src/main/webViewManager.js` | WebContentsView management |
@@ -79,16 +82,31 @@ The main process runs Node.js and has full access to system resources. All modul
 | `systemPrompt.js` | `src/main/systemPrompt.js` | Default system prompt |
 | `internalToolsState.js` | `src/main/internalToolsState.js` | Internal tools enable/disable |
 | `venvManager.js` | `src/main/venvManager.js` | Python venv management |
-| `bundledToolInstaller.js` | `src/main/bundledToolInstaller.js` | Bundled tool installation |
+| `bundledToolInstaller.js` | `src/main/bundledToolInstaller.js` | Installs `bundled-tools/` (ships empty; unused) |
 | `pluginManager.js` | `src/main/pluginManager.js` | Plugin discovery and registration |
 | `preload.js` | `src/main/preload.js` | IPC bridge (exposes `window.songApi`) |
 | `tools/` | `src/main/tools/` | Refactored tool system |
 | `tools/index.js` | `src/main/tools/index.js` | Re-exports all tool modules |
-| `tools/definitions.js` | `src/main/tools/definitions.js` | 28 TOOL_DEFINITIONS |
+| `tools/definitions.js` | `src/main/tools/definitions.js` | 35 built-in TOOL_DEFINITIONS + dynamic MCP/JSON-RPC tools |
 | `tools/executor.js` | `src/main/tools/executor.js` | Tool dispatch switch |
 | `tools/agenticLoop.js` | `src/main/tools/agenticLoop.js` | OpenAI tool_calls loop |
 | `tools/reactLoop.js` | `src/main/tools/reactLoop.js` | ReAct loop |
 | `tools/codeviewTools.js` | `src/main/tools/codeviewTools.js` | CodeView handlers |
+| `tools/toolInstallTool.js` | `src/main/tools/toolInstallTool.js` | `install_songtool` / `activate_tool` handlers |
+| `tools/webQueryTool.js` | `src/main/tools/webQueryTool.js` | `web_search` / `web_query` / `web_research` |
+| `ipcAuth.js` | `src/main/ipcAuth.js` | Sender-window checks for privileged IPC |
+| `secretStore.js` | `src/main/secretStore.js` | API key storage |
+| `toolNotes.js` | `src/main/toolNotes.js` | Model-documented per-tool notes |
+| `localInferenceManager.js` | `src/main/localInferenceManager.js` | Managed local runtimes (MLX / vLLM / llama-server) |
+| `localModelCatalog.js` | `src/main/localModelCatalog.js` | Local model discovery |
+| `localMedia.js` | `src/main/localMedia.js` | `song-media://` allowlist |
+| `imageAttachments.js` | `src/main/imageAttachments.js` | Image attach and vision gating |
+| `researchBrowser.js` | `src/main/researchBrowser.js` | Isolated browser for web tools |
+| `routeResolver.js` | `src/main/routeResolver.js` | Auto model routing |
+| `requestContext.js` | `src/main/requestContext.js` | Per-request context (current time) |
+| `codexRuntime.js` | `src/main/codexRuntime.js` | Pinned Codex CLI download and cache |
+| `usageMeter.js` | `src/main/usageMeter.js` | Token usage metering |
+| `usageStore.js` | `src/main/usageStore.js` | Usage persistence |
 
 ### Renderer Process
 
@@ -96,13 +114,21 @@ The renderer process runs Chromium with restricted access. All modules live unde
 
 | Component | Path | Responsibility |
 |-----------|------|--------------|
-| `index.html` | `index.html` | Main UI layout (loads `src/renderer/`) |
+| `index.html` | `index.html` | Main UI: chat sidebar + tool panel |
+| `configuration.html` | `configuration.html` | Settings UI (10 tabs, loads `src/renderer/config/`) |
+| `contextDisplay.html` | `contextDisplay.html` | Context inspector window |
 | `init.js` | `src/renderer/init.js` | Renderer initialization |
-| `configuration.html` | `configuration.html` | Settings UI (loads `src/renderer/config/`) |
-| `embedderConfig.html` | `embedderConfig.html` | Embedder config window |
-| `modelConfig.html` | `modelConfig.html` | Model config window |
-| `themeConfig.html` | `themeConfig.html` | Theme config window |
-| `toolConfig.html` | `toolConfig.html` | Tool config window |
+| `config/*Tab.js` | `src/renderer/config/` | One module per settings tab |
+| `ui/*.js` | `src/renderer/ui/` | Message rendering, streaming, chronological bubbles |
+| `workspace/*.js` | `src/renderer/workspace/` | Workspace switching + provider/model selectors |
+| `tool/*.js` | `src/renderer/tool/` | Tool selector, tool state, embedded webview |
+| `chat/*.js` | `src/renderer/chat/` | Chat input and document/image upload |
+| `tabs/tabs.js` | `src/renderer/tabs/tabs.js` | Browser-style workspace tabs |
+
+> `modelConfig.html`, `embedderConfig.html`, `themeConfig.html`, and
+> `toolConfig.html` are legacy single-purpose windows. Nothing loads them today —
+> the `open-model-config` / `open-theme-config` / `open-embedder-config` IPC
+> handlers all open `configuration.html` on the matching tab instead.
 
 ## Main Process Components
 
@@ -129,46 +155,38 @@ Responsibilities:
 Core chat functionality:
 
 ```javascript
-// Key exports
-createChatSession(workspaceId)     // Create new chat session
-sendMessage(sessionId, message)     // Send message to LLM
-streamResponse(sessionId, params)   // Stream LLM response
-executeToolCall(toolCall)           // Execute tool and return result
+// exports: { ChatView, ChatViewManager, chatViewManager }
+// One ChatView per workspace; ChatViewManager owns the map of them.
+const view = chatViewManager.getView(workspaceId);
+await view.sendMessage(content, options);      // runs one full turn
+await view.streamResponse(prompt, ctx, ws, provider, options);
 ```
 
 Features:
-- Multi-session chat management
-- Streaming response handling
-- Tool call detection and execution
-- Message history persistence
+- One `ChatView` per workspace, all owned by `ChatViewManager`
+- Streaming response handling with chronological assistant bubbles
+- Tool-call detection and execution via `tools/agenticLoop.js`
+- Message history persistence and pruning with rolling summaries
+- Abort support (`workspace:abort`)
 
 ### LLM Providers (providers.js)
 
 Unified interface for multiple LLM providers:
 
-```javascript
-// Provider configuration structure
-{
-  name: "openai",
-  apiUrl: "https://api.openai.com/v1/chat/completions",
-  apiKey: "sk-...",
-  model: "gpt-4",
-  temperature: 0.7,
-  maxTokens: 4096
-}
+Provider definitions live in `packages/llm-core/src/providers/definitions.ts`.
+`providers.js` wraps them for the main process.
 
-// Usage
-await providers.callProvider(provider, messages, onStream);
+```javascript
+// Key exports: getProvider, listProviders, listModels, updateProvider, ...
+const provider = providers.getProvider('ollama');
+const models   = await providers.listModels('ollama');
 ```
 
-Supported providers:
-- OpenAI
-- Anthropic
-- Ollama
-- LM Studio
-- OpenAI-compatible APIs
-- OpenRouter
-- vLLM
+Supported providers (25 definitions): OpenAI, Anthropic, Google AI, xAI, DeepSeek,
+Mistral, Groq, Together, Cerebras, Fireworks, Perplexity, Cohere, Azure OpenAI,
+AWS Bedrock, OpenRouter, GitHub Copilot, Ollama, LM Studio, vLLM, llama.cpp,
+LiteLLM, Cohira Local (managed local inference), Codex (Codex SDK), Custom.
+`cohira-auto` exists in the definitions but is hidden in Song.
 
 ### Vector Store (vectorStore.js)
 
@@ -176,8 +194,8 @@ SQLite-based vector database for RAG:
 
 ```javascript
 // Key operations
-await vectorStore.addDocument(workspaceId, document);
 await vectorStore.search(workspaceId, query, topK);
+await vectorStore.addDocument(workspaceId, document);
 await vectorStore.deleteDocument(workspaceId, docId);
 ```
 
@@ -192,31 +210,40 @@ Features:
 External tool lifecycle management:
 
 ```javascript
-// Tool structure
+// A service record in globalStore, keyed by toolId
 {
-  id: "uuid",
-  name: "My Tool",
-  command: "python my_tool.py",
-  port: 7331,
-  status: "stopped" | "running",
-  manifest: { ... }
+  toolId: "blender",
+  launchCommand: ["<venv-python>", "app.py", "--port", "7332"],
+  workingDir: "<userData>/plugins/blender",
+  uiUrl: null,
+  manifest: { /* bridge_context.json */ },
+  port: 7332,
+  status: "stopped" | "launching" | "running" | "idle" | "error"
 }
 
-// Operations
-await toolManager.launchTool(toolId);
-await toolManager.stopTool(toolId);
+// Operations (exported from toolManager.js)
+await toolManager.handleLaunch(toolId);
+await toolManager.handleStop(toolId);
+toolManager.listTools();
 ```
 
 ### Orchestrator (orchestrator.js)
 
 REST API server for external integration:
 
+A plain Node `http` server on `127.0.0.1:9000` (not Express). Real routes:
+
 ```javascript
-// Express server on port 9000
-app.post('/api/tools/:id/command', handleCommand);
-app.get('/api/status', getStatus);
-app.post('/api/chat/message', handleChatMessage);
+GET  /services              // list registered services
+POST /services              // register a service (auth required)
+GET  /health                // { status: "ok", uptime }
+GET  /codeview/workspaces   // CodeView workspace info
+GET  /codeview/content?name=…
+POST /start?id=…            // launch a tool (auth required)
+POST /stop?id=…             // stop a tool (auth required)
 ```
+
+See [API.md](API.md) for request and response shapes.
 
 ## Renderer Process Components
 
@@ -248,53 +275,83 @@ Features:
 
 ### Settings UI (configuration.html)
 
-Tabbed interface:
-- **Models**: Provider configuration
-- **External Tools**: Tool registration
-- **Embedders**: Embedding configuration
-- **Theme**: UI customization
-- **Internal Tools**: Built-in tools
+Ten tabs, rendered by `src/renderer/config/*Tab.js`:
+
+- **Models** — provider, model, and generation settings
+- **Embedders** — embedding provider for RAG
+- **Theme** — UI customization
+- **Library** — per-workspace documents and RAG settings
+- **Sessions** — export/import conversations
+- **External Tools** — install, launch, and configure tools
+- **Internal Tools** — enable/disable the 35 built-in tools
+- **MCP Servers** — MCP client configuration
+- **JSON-RPC** — JSON-RPC endpoint configuration
 
 ## IPC Communication
 
 ### Preload Script (preload.js)
 
-Exposes safe APIs to renderer:
+Exposes safe APIs to renderer as `window.songApi` (~149 methods):
 
 ```javascript
 contextBridge.exposeInMainWorld('songApi', {
   // Chat
-  sendMessage: (message) => ipcRenderer.invoke('chat:send', message),
-  onStreamChunk: (callback) => ipcRenderer.on('chat:stream-chunk', callback),
-  
+  sendChatMessage: (workspaceId, content, options) =>
+    ipcRenderer.invoke('workspace:chat', workspaceId, content, options),
+  onChatStream: (callback) =>
+    ipcRenderer.on('workspace:chat-stream', (event, payload) => callback(payload)),
+
   // Tools
   launchTool: (toolId) => ipcRenderer.invoke('tool:launch', toolId),
-  onToolStatus: (callback) => ipcRenderer.on('tool:status', callback),
-  
-  // State
-  getState: () => ipcRenderer.invoke('state:get'),
-  onStateChange: (callback) => ipcRenderer.on('state:change', callback),
-  
-  // Files
-  uploadDocument: (file) => ipcRenderer.invoke('file:upload', file),
+  stopTool:   (toolId) => ipcRenderer.invoke('tool:stop', toolId),
+  onToolStatusUpdated: (cb) => ipcRenderer.on('tool-status-updated', (e, p) => cb(p)),
+
+  // Workspaces
+  getWorkspaces: () => ipcRenderer.invoke('workspace:list'),
+  getWorkspace:  (id) => ipcRenderer.invoke('workspace:get', id),
+
+  // Documents
+  uploadDocument: (workspaceId, document) =>
+    ipcRenderer.invoke('document:upload', workspaceId, document),
 });
 ```
 
 ### IPC Channels
 
-| Channel | Direction | Purpose |
-|---------|-----------|---------|
-| `chat:send` | Renderer → Main | Send chat message |
-| `chat:stream-chunk` | Main → Renderer | Stream response chunk |
-| `chat:stream-end` | Main → Renderer | Stream complete |
-| `tool:launch` | Renderer → Main | Launch tool |
-| `tool:stop` | Renderer → Main | Stop tool |
-| `tool:status` | Main → Renderer | Tool status update |
-| `state:get` | Renderer → Main | Get current state |
-| `state:change` | Main → Renderer | State update |
-| `file:upload` | Renderer → Main | Upload document |
-| `config:save` | Renderer → Main | Save configuration |
-| `config:load` | Renderer → Main | Load configuration |
+Channels are namespaced by area. The full list lives in the `ipcMain.handle(...)`
+calls under `src/main/` and in `src/main/preload.js`.
+
+Renderer → Main (a representative sample):
+
+| Channel | Purpose |
+|---------|---------|
+| `workspace:chat` | Send a chat message and stream the reply |
+| `workspace:history` | Load conversation history for a workspace |
+| `workspace:create` / `:update` / `:delete` | Workspace CRUD |
+| `workspace:abort` | Cancel an in-flight turn |
+| `document:upload` / `:list` / `:search` | Document library |
+| `tool:list-installed` / `:launch` / `:stop` | Tool lifecycle |
+| `tool:install-package` | Install a `.songtool` package |
+| `provider:list` / `:update` / `:list-models` | Provider configuration |
+| `jsonrpc:list-endpoints` / `:execute-tool` | JSON-RPC endpoints |
+| `mcp:list-servers` / `:connect-server` | MCP servers |
+| `theme:get` / `:save` | Theme settings |
+| `window:chat-only-mode` | Collapse to chat-only layout |
+
+Main → Renderer:
+
+| Channel | Purpose |
+|---------|---------|
+| `workspace:chat-stream` | New or updated message in a workspace |
+| `workspace:assistant-stream-started` / `-ended` | Chronological turn boundaries |
+| `workspace:tool-call-started` / `-completed` | Tool-call bubble lifecycle |
+| `active-tool-changed` | The active tool changed |
+| `tool-primed` | A tool activated; its docs are now in CodeView |
+| `tool-status-updated` | Tool process status changed |
+| `services-updated` | The installed-tool list changed |
+| `tool:package-install-result` | Outcome of a `.songtool` install |
+| `config:init` / `config:switch-tab` | Configuration window handshake |
+| `jsonrpc:event` / `workspace:push-event` | Async push from a tool |
 
 ## State Management
 
@@ -345,13 +402,12 @@ Saves state to disk:
 Ensures UI consistency and handles tool documentation auto-loading:
 
 ```javascript
-// When state changes in main process
-ipcSync.emit('state:change', { key, value });
+// Every mutation broadcasts a named event to all windows, e.g.
+ipcSync.updateService(toolId, { status: 'running' });   // → 'services-updated'
+ipcSync.emitActiveToolChanged(activeTool);              // → 'active-tool-changed'
 
-// Renderer receives and updates UI
-window.songApi.onStateChange((event, data) => {
-  updateUI(data.key, data.value);
-});
+// Renderer subscribes with the matching on* helper
+window.songApi.onServicesUpdated((tools) => renderToolSelector(tools));
 
 // Tool activation triggers tooldocs auto-loading
 ipcSync.setActiveTool(activeTool);
@@ -364,15 +420,15 @@ ipcSync.setActiveTool(activeTool);
 
 ### Chat with RAG
 
-1. User types message in renderer
-2. Renderer sends `chat:send` IPC to main
-3. Main queries vector store for relevant documents
-4. Main builds context with documents
-5. Main calls LLM provider with streaming
-6. Provider streams tokens back
-7. Main sends `chat:stream-chunk` to renderer
-8. Renderer displays chunks as they arrive
-9. Main persists conversation to workspace
+1. User types a message in the renderer
+2. Renderer sends `workspace:chat` IPC to main
+3. `chatView.js` resolves the route, then builds context (RAG search, system
+   prompt, active-tool manifest, installed-tools list, conversation summaries)
+4. `callProvider()` calls the LLM provider with streaming
+5. `tools/agenticLoop.js` runs the tool-call loop (up to 200 rounds)
+6. Provider streams tokens back; main emits `workspace:chat-stream` per chunk
+7. Renderer displays chunks as they arrive
+8. Main persists the conversation to the workspace
 
 ### Tool Activation with Documentation
 
@@ -391,17 +447,19 @@ ipcSync.setActiveTool(activeTool);
 
 ### Tool Execution
 
-1. AI generates tool call in chat response
-2. `chatView.js` detects tool call
-3. Calls `shellTools.executeTool(toolCall)`
-4. Tool is executed (shell command, file operation, etc.)
-5. Result formatted and returned to AI
-6. AI continues with tool result
+1. AI generates a tool call in its response
+2. `tools/agenticLoop.js` collects the calls for the round
+3. `tools/executor.js` `executeTool(name, args, ctx)` dispatches by name
+   - built-ins (`shell`, `read_file`, `cv_*`, …) hit the switch
+   - `mcp_*` goes to `mcpManager`
+   - `jsonrpc_*` goes to `jsonRpcManager`
+4. The result is stringified and appended as a `tool` message
+5. The loop calls the model again with the result, up to 200 rounds
 
 ### Document Upload
 
 1. User selects file in renderer
-2. Renderer sends `file:upload` IPC
+2. Renderer sends `document:upload` IPC
 3. Main reads file and detects MIME type
 4. `documentProcessor.js` extracts text
 5. Text chunked using `chunkingUtils.js`

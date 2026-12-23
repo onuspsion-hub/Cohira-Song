@@ -229,6 +229,20 @@
     }
     .msg-system.msg-error { background: rgba(239,68,68,0.07); border-color: rgba(239,68,68,0.25); color: #dc2626; }
 
+    /* Empty-chat "Start here" guide. Shown only while a workspace has no
+       messages; removed as soon as real content arrives. */
+    .chat-guide {
+      align-self: stretch; margin: 8px 0; padding: 14px 16px;
+      background: var(--surface2); border: 1px solid var(--border);
+      border-radius: 12px; font-size: 13px; color: var(--text-muted);
+      line-height: 1.55; flex-shrink: 0;
+    }
+    .chat-guide strong { display: block; margin-bottom: 6px; color: var(--text); font-size: 13px; }
+    .chat-guide ol { margin: 0 0 8px 18px; padding: 0; }
+    .chat-guide li { margin-bottom: 3px; }
+    .chat-guide em { font-style: normal; font-weight: 600; color: var(--text); }
+    .chat-guide p { margin: 0; font-size: 12px; }
+
 /* ====== TOOL CALL BUBBLE ====== */
 	    .msg-tool-bubble {
 	      align-self: stretch;
@@ -1054,8 +1068,8 @@
 		         <div class="chat-title-stack">
 		           <h2>Song Chat</h2>
 		           <div class="status-pill">
-		             <div class="status-indicator" id="statusIndicator"></div>
-		             <span class="status-text" id="statusText">No external tool active</span>
+		             <div class="status-indicator idle" id="statusIndicator"></div>
+		             <span class="status-text" id="statusText">Ready</span>
 		           </div>
 		         </div>
 		       </div>
@@ -1071,7 +1085,15 @@
     <!-- Messages -->
     <div class="messages-container" id="messagesContainer">
       <div class="msg-divider"><span>Today</span></div>
-      <div class="msg-system">Welcome to Song</div>
+      <div class="chat-guide" id="chatGuide">
+        <strong>Start here</strong>
+        <ol>
+          <li>Pick an AI provider and model in the <em>Provider</em> and <em>Model</em> boxes at the top of the window.</li>
+          <li>No models listed? Click the <em>gear</em> icon and add a provider on the <em>Models</em> tab.</li>
+          <li>Type a message below and press Enter.</li>
+        </ol>
+        <p>Optional: add a tool (Blender, ComfyUI, and more) from <em>gear → External Tools</em>.</p>
+      </div>
     </div>
 
     <!-- Debug Panel (temporary) -->
@@ -1132,8 +1154,8 @@
           </div>
         </div>
 
-        <select id="tool-selector" title="Active Tool">
-          <option value="">No external tool</option>
+        <select id="tool-selector" title="Tool">
+          <option value="">No tool</option>
         </select>
         <button id="tool-config-btn" title="Configuration" aria-label="Configuration">⚙</button>
       </div>

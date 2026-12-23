@@ -129,7 +129,6 @@ contextBridge.exposeInMainWorld('songApi', {
   registerTool:       (toolId, port, manifest, status, extra) => ipcRenderer.invoke('tool:register-manual', toolId, port, manifest, status, extra),
   updateToolExtra:    (toolId, extra)                       => ipcRenderer.invoke('tool:update-extra', toolId, extra),
   clearAllTools:      ()                                  => ipcRenderer.invoke('tool:clear-all'),
-  installBundledTools: ()                                => ipcRenderer.invoke('bundled-tools:install'),
 
   // Shell
   openExternal: (url) => ipcRenderer.invoke('shell:open-external', url),

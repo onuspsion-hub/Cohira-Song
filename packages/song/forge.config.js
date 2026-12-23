@@ -250,10 +250,18 @@ module.exports = {
     },
     ignore: [
       /\/node_modules\/@openai\/codex(?:\/(?:.*)|-(?:darwin|linux|win32)-[^/]+(?:\/.*)?)?$/,
-      ...(releaseSigningIdentity ? [/^\/(?:storage|src\/main\/logs)(?:\/|$)/, /\/\.env(?:\.[^/]+)?$/] : []),
+      // Local dev state and logs never ship — on any build, signed or not.
+      /^\/(?:storage|src\/main\/logs)(?:\/|$)/,
+      /\.log$/,
+      /\/\.env(?:\.[^/]+)?$/,
       /\/\.cache$/,
       /^\/build-resources\/installer-(?:background|banner)\.bmp$/,
-      /\/.*\.md$/,
+      // Drop docs from the package, EXCEPT the default system prompt: the app
+      // reads docs/SYSTEM_PROMPT.md at runtime (src/main/systemPrompt.js) and
+      // silently falls back to a one-line stub if it is missing.
+      /^\/(?!docs\/SYSTEM_PROMPT\.md$).*\.md$/,
+      // Smoke-test scripts are not runtime code.
+      /^\/src\/main\/test_[^/]+\.js$/,
       /\/(test|__tests__|tests|powered-test|example|examples)\//,
       /\/(jest|jest\.config|eslint|\.eslintrc|\.gitignore|\.travis\.yml|\.npmignore|tsconfig)\.js.*/,
       /\.map$/,

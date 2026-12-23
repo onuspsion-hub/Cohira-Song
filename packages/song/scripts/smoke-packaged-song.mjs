@@ -118,6 +118,15 @@ for (const relativePath of requiredFiles) {
   assertExists(path.join(appRoot, relativePath), relativePath);
 }
 
+// The default system prompt is read from docs/SYSTEM_PROMPT.md at runtime.
+// The packager ignores *.md, so a missing file silently degrades every
+// packaged build to the one-line fallback in src/main/systemPrompt.js.
+const systemPromptPath = path.join(appRoot, 'docs', 'SYSTEM_PROMPT.md');
+assertExists(systemPromptPath, 'Default system prompt (docs/SYSTEM_PROMPT.md)');
+if (fs.statSync(systemPromptPath).size < 200) {
+  throw new Error('Packaged default system prompt is unexpectedly small: ' + systemPromptPath);
+}
+
 const modules = path.join(appRoot, 'node_modules');
 if (fs.readdirSync(path.join(modules, '@openai')).some(name =>
   name === 'codex' || /^codex-(darwin|linux|win32)-/.test(name)

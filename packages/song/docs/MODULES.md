@@ -54,14 +54,20 @@ Project configuration and dependencies.
 ```json
 {
   "scripts": {
-    "start": "electron-forge start",
-    "package": "electron-forge package",
-    "make": "electron-forge make",
-    "publish": "electron-forge publish",
-    "test": "node src/main/test_fixes.js"
+    "start": "…/electron-forge.js start",
+    "test": "node src/main/test_fixes.js && node src/main/test_vision.js",
+    "package": "…/electron-forge.js package && node scripts/smoke-packaged-song.mjs",
+    "package:mac": "… --platform=darwin --arch=arm64 …",
+    "package:linux": "… --platform=linux --arch=x64 …",
+    "package:win64": "… --platform=win32 --arch=x64 …",
+    "make:win64": "… make --platform=win32 --arch=x64",
+    "publish": "…/electron-forge.js publish"
   }
 }
 ```
+
+The root workspace `package.json` adds `build`, `build:core`, `test`, `lint`, and
+the `package:*` / `make:win64` wrappers. See the repository README.
 
 ### src/main/preload.js
 
@@ -138,7 +144,7 @@ const globalStore = {
   
   // Port Management
   getNextAvailablePort(),
-  releasePort(port),
+  releasePort(toolId),
 };
 ```
 
@@ -201,7 +207,7 @@ registerService(toolId, manifest, port)
 unregisterService(toolId)
 setToolStatus(toolId, status, extra)
 
-// Tool documentation
+// Module-private helpers (not exported, called internally by setActiveTool)
 loadToolDocs(toolId, workingDir)     // Scan {workingDir}/tooldocs/ and open in CodeView
 closeToolDocs(toolId)               // Discard all tool-{toolId}-* CodeView workspaces
 ```
@@ -227,8 +233,7 @@ class ChatView extends EventEmitter {
   sendMessage(content, options)
   clearMessages()
   addMessage(role, content, metadata)
-  updateMessage(messageId, updates)
-  on(event, callback)
+  preserveInterruptedTurn(workspace, options, errResult, reasonLabel)
   destroy()
 }
 
@@ -247,9 +252,12 @@ module.exports = { ChatView, ChatViewManager, chatViewManager };
 ```
 
 **Events:**
-- `message-added` - New message added
-- `message-updated` - Message updated (streaming)
-- `tool-call-status` - Tool call status changed
+- `message-added` — new message added
+- `message-updated` — message updated (streaming)
+- `message-edited` / `cleared`
+- `assistant-stream-started` / `assistant-stream-chunk` / `assistant-stream-ended`
+- `tool-call-started` / `tool-call-status` / `tool-call-completed`
+- `busy-changed` — a turn started or finished
 
 ### src/main/providers.js
 
@@ -257,78 +265,18 @@ Unified LLM provider interface.
 
 **Exports:**
 ```javascript
-// Provider management
-function registerProvider(config)
-function getProvider(id)
-function listProviders()
-function updateProvider(id, config)
-
-// API calls
-async function callProvider(provider, messages, onStream, signal)
-async function callOpenAICompatible(provider, messages, onStream, signal)
-async function callOllama(provider, messages, onStream, signal)
-
-// Utilities
-function estimateTokens(text)
-function truncateMessages(messages, maxTokens)
-function buildPayload(provider, messages, opts)
+getProvider, listProviders, listModels, getOllamaThinking,
+updateProvider, normalizeProviderId, validateProviderConfig,
+getProviderDefaultSettings, setProviderDefaultSettings,
+getAllProviderDefaultSettings, loadProviderDefaultSettings,
+setProviderState, getProviderState,
+onProviderUpdated, onProviderStateChanged
 ```
 
-### src/main/tools/index.js
+Provider definitions (25) come from `@song-swarm/llm-core/providers`.
+Actual provider calls live in `chatView.js` `callProvider()`.
 
-Tool system entry point. Re-exports all tool definitions, executors, and loops.
-
-**Exports:**
-```javascript
-const {
-  TOOL_DEFINITIONS,      // All tool definitions
-  truncateContent,       // Content truncation helper
-  executeTool,           // Tool execution dispatcher
-  reactLoop,             // ReAct-style loop
-  agenticLoop,           // OpenAI tool_calls loop
-  getEnabledToolDefinitions  // Filtered by enabled state
-} = require('./src/main/tools');
-```
-
-### src/main/tools/definitions.js
-
-Tool definitions array.
-
-**Exports:**
-```javascript
-const TOOL_DEFINITIONS = [
-  { type: 'function', function: { name: 'shell', ... } },
-  { type: 'function', function: { name: 'read_file', ... } },
-  { type: 'function', function: { name: 'write_file', ... } },
-  { type: 'function', function: { name: 'list_dir', ... } },
-  { type: 'function', function: { name: 'grep', ... } },
-  { type: 'function', function: { name: 'discover_bridge_tools', ... } },
-  { type: 'function', function: { name: 'bridge_execute', ... } },
-  { type: 'function', function: { name: 'turn_lookup', ... } },
-  // CodeView tools: cv_open, cv_close, cv_get_content, cv_get_diff, etc.
-];
-
-function truncateContent(content, maxLength = 50000)
-```
-
-### src/main/tools/executor.js
-
-Tool execution dispatcher.
-
-**Exports:**
-```javascript
-async function executeTool(name, args, toolContext)
-```
-
-### src/main/tools/agenticLoop.js
-
-OpenAI tool_calls schema loop with streaming support.
-
-**Exports:**
-```javascript
-async function agenticLoop(callOnce, messages, opts)
-function getEnabledToolDefinitions()
-```
+> The `src/main/tools/` modules are documented under [Tool Management](#tool-management).
 
 ### src/main/codexAdapter.js
 
@@ -336,7 +284,8 @@ Local @openai/codex-sdk wrapper.
 
 **Exports:**
 ```javascript
-async function callCodexAgent(prompt, context, workspace, provider, options)
+DEFAULT_CODEX_MODELS, callCodexProvider, createThread,
+resumeThread, getOrCreateThread, getThreadId, …
 ```
 
 ### src/main/conversationSummarizer.js
@@ -345,7 +294,8 @@ Conversation summarization for context pruning.
 
 **Exports:**
 ```javascript
-function summarizeConversation(messages, maxLines)
+summarizeBlock, summarizeArchiveMessage, tokenCount,
+modelTokenCount, compactRollingSummary
 ```
 
 ### src/main/systemPrompt.js
@@ -354,9 +304,14 @@ Default system prompt management.
 
 **Exports:**
 ```javascript
-function getDefaultSystemPrompt()
-function getSystemPrompt()
+getDefaultSystemPrompt()   // reads docs/SYSTEM_PROMPT.md (cached)
+isDefaultPrompt(prompt)
+getTeamPreamble()          // short identity preamble used with tool prompts
 ```
+
+If `docs/SYSTEM_PROMPT.md` is missing, `getDefaultSystemPrompt()` falls back to a
+single-line string. The packaged build must therefore ship that file — see the
+`ignore` list in `forge.config.js`.
 
 ## RAG Pipeline
 
@@ -366,47 +321,34 @@ File-based vector database with pluggable embedding providers.
 
 **Exports:**
 ```javascript
-// Initialization
-function initStore(userDataPath)
-function initSqliteStore(sqliteDbPath)
+// Chunking
+chunkText, extractText
 
-// Document operations
-async function addDocuments(workspaceId, documents, config)
-async function searchDocuments(workspaceId, query, config)
-async function deleteDocument(workspaceId, docId)
-async function listDocuments(workspaceId)
+// JSON store (legacy)
+VectorStore, VectorStoreManager, vectorStoreManager
 
-// Search
-async function search(workspaceId, query, options)
-// Options: { topK: 5, threshold: 0.7 }
+// SQLite store
+SqliteVectorStore, SqliteVectorStoreManager, initSqliteStore,
+getActiveManager, migrateJsonToSqlite, serializeEmbedding, deserializeEmbedding
 
-// Utilities
-function chunkText(text, options)
-function extractText(filePath)
+// Convenience functions (delegate to the active manager)
+search(workspaceId, query, topK, threshold)
+addDocuments(workspaceId, docs)
+listDocuments(workspaceId)
+setDocumentEnabled(workspaceId, source, enabled)
+deleteDocument(workspaceId, source)
+getDocumentStats(workspaceId)
 ```
 
 ### src/main/sqliteVectorStore.js
 
-SQLite-backed vector store with FTS5 for hybrid search.
+SQLite-backed vector store with FTS5 for hybrid (vector + keyword) search.
 
 **Exports:**
 ```javascript
-// Initialization
-function initSqliteStore(dbPath)
-
-// Document operations
-async function addDocuments(workspaceId, documents, config)
-async function searchDocuments(workspaceId, query, config)
-async function deleteDocument(workspaceId, docId)
-async function listDocuments(workspaceId)
-
-// Search
-async function search(workspaceId, query, options)
-// Options: { topK: 5, threshold: 0.7 }
-
-// Utilities
-function chunkText(text, options)
-function extractText(filePath)
+SqliteVectorStore, SqliteVectorStoreManager,
+migrateJsonToSqlite, cosineSimilarity,
+serializeEmbedding, deserializeEmbedding
 ```
 
 ### src/main/embedders.js
@@ -415,148 +357,125 @@ Text embedding generation.
 
 **Exports:**
 ```javascript
-// Provider management
-function registerEmbedder(name, config)
-function getEmbedder(name)
-function setActiveEmbedder(name)
-
-// Embedding generation
-async function generateEmbeddings(texts)  // Generate embeddings
-async function generateEmbedding(text)    // Generate single embedding
-
-// Providers
-async function ollamaEmbed(text, config)
-async function lmStudioEmbed(text, config)
-async function hashEmbed(text)            // Fallback hash-based
+EmbedderManager, OllamaEmbedder, LMStudioEmbedder,
+FallbackEmbedder, embedderManager
 ```
+
+`FallbackEmbedder` is the hash-based default that needs no external service.
 
 ### src/main/documentProcessor.js
 
-Document text extraction.
+Document text extraction (PDF, DOCX, CSV, TXT, HTML, Markdown).
 
 **Exports:**
 ```javascript
-// Processing
-async function processDocument(file)      // Process any document
-async function extractText(file, type)    // Extract text by type
-
-// Format support
-async function extractPDF(buffer)         // Extract from PDF
-async function extractDOCX(buffer)        // Extract from DOCX
-async function extractCSV(buffer)         // Extract from CSV
-async function extractTXT(buffer)         // Extract from TXT
-async function extractHTML(buffer)        // Extract from HTML
-async function extractMarkdown(buffer)    // Extract from Markdown
-
-// Utilities
-function detectMimeType(buffer)           // Detect MIME type
-function getFileExtension(filename)       // Get file extension
+DocumentProcessor, processor,
+processDocument(input, options), processBatch(documents, options),
+extractText(buffer, type), detectType(fileName), getSupportedTypes()
 ```
 
 ### src/main/chunkingUtils.js
 
-Text chunking utilities.
-
 **Exports:**
 ```javascript
-// Chunking
-function chunkText(text, options)         // Chunk text
-// Options: { chunkSize: 1000, chunkOverlap: 200 }
-
-// Strategies
-function fixedSizeChunking(text, size, overlap)
-function semanticChunking(text, options)
-function recursiveChunking(text, options)
-
-// Utilities
-function estimateTokens(text)             // Estimate token count
-function mergeChunks(chunks, maxSize)
-function splitByParagraphs(text)
+chunkText, extractText
 ```
 
 ## Tool Management
 
 ### src/main/tools/
 
-Modular tool system with definitions, executor, and agentic loops.
+The tool system: definitions, dispatch, and the agentic loop.
+`src/main/shellTools.js` is a 7-line backward-compatible shim that re-exports
+`./tools` — new code should require `./tools` directly.
+
+#### src/main/tools/index.js
+
+**Exports:**
+```javascript
+module.exports = {
+  TOOL_DEFINITIONS,
+  truncateContent,
+  executeTool,
+  reactLoop,
+  agenticLoop,
+  getEnabledToolDefinitions
+};
+```
 
 #### src/main/tools/definitions.js
 
-Tool definitions registry. Contains all tool schemas and descriptions.
+The 35 built-in tool definitions plus the dynamic MCP and JSON-RPC generators.
 
 **Exports:**
 ```javascript
-const TOOL_DEFINITIONS = [
-  // Shell & Filesystem
-  { name: 'shell', description: 'Execute shell commands', ... },
-  { name: 'read_file', description: 'Read file contents', ... },
-  { name: 'write_file', description: 'Write file contents', ... },
-  { name: 'list_dir', description: 'List directory contents', ... },
-  { name: 'grep', description: 'Search file contents', ... },
-  
-  // Bridge Tools
-  { name: 'discover_bridge_tools', description: 'Discover connected tools', ... },
-  { name: 'bridge_execute', description: 'Execute code in a tool', ... },
-  
-  // CodeView
-  { name: 'cv_open', description: 'Open file in CodeView', ... },
-  { name: 'cv_replace', description: 'Replace content in CodeView', ... },
-  { name: 'cv_insert', description: 'Insert content in CodeView', ... },
-  { name: 'cv_save', description: 'Save CodeView file', ... },
-  { name: 'cv_close', description: 'Close CodeView file', ... },
-  { name: 'cv_get_content', description: 'Get CodeView content', ... },
-  
-  // Conversation
-  { name: 'turn_lookup', description: 'Retrieve compressed conversation turns', ... },
-];
+const TOOL_DEFINITIONS          // 35 built-in tools
+function getAllToolDefinitions() // static + MCP + JSON-RPC
+function truncateContent(content, maxLength = 50000)
 ```
+
+The built-ins: `shell`, `read_file`, `image_open`, `write_file`, `list_dir`, `grep`,
+`web_search`, `web_query`, `web_research`, `current_time`, `turn_index`, `turn_lookup`,
+`install_songtool`, `activate_tool`, `update_songtool`, and the 20 `cv_*` CodeView
+tools (`cv_open`, `cv_close`, `cv_discard`, `cv_list_workspaces`, `cv_get_line`,
+`cv_get_lines`, `cv_set_line`, `cv_insert_after`, `cv_insert_before`, `cv_delete_line`,
+`cv_find`, `cv_replace`, `cv_get_content`, `cv_get_diff`, `cv_write_file`,
+`cv_apply_edit`, `cv_get_context`, `cv_save`, `cv_reset`, `cv_info`).
 
 #### src/main/tools/executor.js
 
-Tool execution engine. Validates arguments, dispatches to handlers, and returns results.
+Dispatch by name prefix and then by switch.
 
 **Exports:**
 ```javascript
-async function executeTool(name, args, context)
-function validateArgs(toolDef, args)
-function getToolDefinition(name)
+async function executeTool(name, args, toolContext)
 ```
 
 #### src/main/tools/agenticLoop.js
 
-Agentic tool loop with reasoning and planning.
+OpenAI `tool_calls` loop with streaming. Up to 200 rounds.
 
 **Exports:**
 ```javascript
-async function runAgenticLoop(messages, tools, options)
-async function planStep(context)
-async function executeStep(plan, context)
+async function agenticLoop(callOnce, messages, opts)
+function getEnabledToolDefinitions()   // filtered by internalToolsState
 ```
 
 #### src/main/tools/reactLoop.js
 
-ReAct-style reasoning loop.
+ReAct-style loop, used when `opts.useReact` is set.
 
 **Exports:**
 ```javascript
-async function runReactLoop(query, tools, options)
-async function reason(context)
-async function act(action, context)
-async function observe(result, context)
+async function reactLoop(callOnce, messages, toolContext)
 ```
 
 #### src/main/tools/codeviewTools.js
 
-CodeView-specific tool handlers.
+Handlers for the 20 `cv_*` CodeView tools.
 
 **Exports:**
 ```javascript
-async function cvOpen(filePath, workspaceName)
-async function cvReplace(workspaceName, oldString, newString)
-async function cvInsert(workspaceName, content, lineNumber)
-async function cvSave(workspaceName)
-async function cvClose(workspaceName)
-async function cvGetContent(workspaceName)
+toolCvOpen, toolCvClose, toolCvDiscard, toolCvListWorkspaces,
+toolCvGetLine, toolCvGetLines, toolCvSetLine, toolCvInsertAfter,
+toolCvInsertBefore, toolCvDeleteLine, toolCvFind, toolCvReplace,
+toolCvGetContent, toolCvGetDiff, toolCvWriteFile, toolCvApplyEdit,
+toolCvGetContext, toolCvSave, toolCvReset, toolCvInfo
+```
+
+#### src/main/tools/toolInstallTool.js
+
+**Exports:**
+```javascript
+toolInstallSongtool, toolUpdateSongtool, toolActivateTool
+```
+
+#### src/main/tools/webQueryTool.js
+
+**Exports:**
+```javascript
+toolWebSearch, toolWebResearch, toolWebQuery,
+parseSearchResults, buildResearchSearchQuery, buildResearchFetchQuery
 ```
 
 ### src/main/pluginManager.js
@@ -566,17 +485,10 @@ Plugin manager for tool discovery and lifecycle.
 **Exports:**
 ```javascript
 // Discovery
-async function discoverPlugins()
-async function scanPluginDirectory(dir)
-
-// Lifecycle
-async function loadPlugin(pluginId)
-async function unloadPlugin(pluginId)
-async function reloadPlugin(pluginId)
-
-// Status
-function getPluginStatus(pluginId)
-function listPlugins()
+MANIFEST_NAME, getUserPluginsDir,
+scanPlugins, discoverAndRegister, rescan,
+getPlugin, getAllPlugins, isDiscovered,
+resolveVenvPython
 ```
 
 ### src/main/toolManager.js
@@ -585,25 +497,14 @@ Tool lifecycle management.
 
 **Exports:**
 ```javascript
-// Registration
-function registerTool(config)             // Register new tool
-function unregisterTool(toolId)           // Remove tool
-function getTool(toolId)                  // Get tool by ID
-function listTools()                      // List all tools
-
-// Lifecycle
-async function launchTool(toolId)         // Launch tool
-async function stopTool(toolId)           // Stop tool
-async function restartTool(toolId)        // Restart tool
-
-// Status
-function getToolStatus(toolId)            // Get tool status
-function isToolRunning(toolId)            // Check if running
-
-// Events
-function on(event, callback)
-function emit(event, data)
+initToolIpc, listTools, buildLaunchEnvironment,
+handleLaunch, handleStop
 ```
+
+`handleLaunch` is idempotent: if a tracked process or a listener on the assigned
+port already exists, Song connects to it instead of spawning a second process.
+`handleStop` sends termination to the tracked process and force-kills after a
+timeout.
 
 ### src/main/toolInstaller.js
 
@@ -611,82 +512,75 @@ Tool installation and dependency management.
 
 **Exports:**
 ```javascript
-function validateToolDirectory(sourceDir)
-async function installTool(sourceDir, options)
-async function installDependencies(toolId, requirements)
-async function uninstallTool(toolId)
-function registerIpcHandlers(ipcMain)
-function getUserPluginsDir()
-function listInstalledTools()
+validateToolDirectory, installTool, installToolPackage, updateTool,
+installDependencies, runInstallHook, validateLaunchEnv, readResolvedToolEnv,
+getToolLaunchEnv, uninstallTool, registerIpcHandlers, getUserPluginsDir,
+listInstalledTools, registerToolMcpServers, unregisterToolMcpServers,
+PACKAGE_EXTENSION
 ```
 
 ### src/main/bundledToolInstaller.js
 
-Installs tools shipped with the app on first run.
+Installs tools shipped in `bundled-tools/` on first run.
+
+> **Currently unused.** `bundled-tools/` contains only `.gitkeep`, and Song no
+> longer calls this on startup or wires its IPC handler. Tools are installed
+> individually from the public `tools/` folder instead. The module is kept in
+> the tree but nothing references it.
 
 **Exports:**
 ```javascript
-function registerIpcHandler(ipcMain)
-async function installBundledTools()
+registerIpcHandler(ipcMain)
+installBundledTools()
+discoverBundledTools()
 ```
 
 ### src/main/orchestrator.js
 
-REST API server for external integration.
+Local HTTP API on `127.0.0.1:9000` for tool lifecycle. Plain Node `http` server —
+not Express. Mutating routes require a bearer token (`getSecret()`).
 
 **Exports:**
 ```javascript
-// Server management
-function startServer(port)                // Start API server
-function stopServer()                     // Stop API server
-function getServerStatus()                // Get server status
-
-// Routes
-// GET  /api/status
-// POST /api/tools/:id/command
-// GET  /api/tools/:id/status
-// POST /api/chat/message
-// GET  /api/workspaces
-// POST /api/workspaces
+function startOrchestratorServer(port = 9000)
+function stopOrchestratorServer()
+function handleGetServices(res)
+function handleStartTool(toolId, res)
+function handleStopTool(toolId, res)
+function getProcessRegistry()
+function getSecret()                      // Orchestrator bearer token
 ```
 
-### src/main/tcpBridge.js
-
-TCP client for tool communication.
-
-**Exports:**
-```javascript
-// Connection
-async function connectToTool(toolId, port)
-function disconnect(toolId)
-function isConnectedCheck(toolId)
-function getConnectedPort(toolId)
-
-// Communication
-async function sendCommand(toolId, code)
-function getPendingCommandCount(toolId)
-
-// Event handling
-function on(event, callback)
+**Routes:**
+```
+GET  /services               → list registered services
+POST /services               → register a service (auth)
+GET  /health                 → { status, uptime }
+GET  /codeview/workspaces    → CodeView workspace info
+GET  /codeview/content?name= → one CodeView workspace's content
+POST /start?id=…             → launch a tool (auth)
+POST /stop?id=…              → stop a tool (auth)
+WS   /codeview/ws            → { type: "codeview-changed" } broadcasts
 ```
 
-### src/main/udpDiscovery.js
+### src/main/jsonRpcManager.js
 
-Tool auto-discovery via UDP.
+JSON-RPC 2.0 client for external tools. Discovers methods via `rpc.discover`,
+executes them over HTTP, and opens a WebSocket for server pushes when the tool
+advertises `"transport": ["http", "websocket"]`. Results larger than 8 000 chars
+are stashed into a CodeView workspace.
 
-**Exports:**
-```javascript
-// Discovery
-function startDiscovery(port)             // Start listening
-function stopDiscovery()                    // Stop listening
+**Key methods:** `init()`, `shutdown()`, `addEndpoint()`, `removeEndpoint()`,
+`connectEndpoint()`, `disconnectEndpoint()`, `executeTool()`, `getAllTools()`
 
-// Events
-function onBeacon(callback)               // On beacon received
-function onToolDiscovered(callback)         // On new tool found
+### src/main/mcpManager.js
 
-// Utilities
-function parseBeacon(data)                  // Parse beacon data
-```
+MCP client. Connects to stdio, SSE, and streamable-HTTP servers and exposes their
+tools as `mcp_{serverId}_{toolName}`. Tools may declare their own `mcpServers`
+in `bridge_context.json`; those are connected lazily when the tool launches.
+
+**Key methods:** `init()`, `shutdown()`, `addServer()`, `removeServer()`,
+`connectServer()`, `disconnectServer()`, `getAllServers()`, `getAllTools()`
 
 ### src/main/nativeEmbedding.js
 
@@ -697,9 +591,9 @@ Universal native window embedding for non-web tools. Supports multiple window to
 | Qt (PyQt5/6, PySide2/6) | `setGeometry()`, `setWindowFlags()` | Blender |
 | Tkinter | `geometry()`, `attributes('-topmost')` | Tk apps |
 | wxWidgets | `SetSize()`, `Move()` | wx apps |
-| GTK (GIMP, etc.) | `move()`, `resize()`, `set_keep_above()` | GIMP |
+| GTK | `move()`, `resize()`, `set_keep_above()` | GTK apps |
 | UNO (LibreOffice) | `setPosSize()` | LibreOffice |
-| Electron | `setBounds()` (JSON commands) | OpenPLC Editor |
+| Electron | `setBounds()` (JSON commands) | Electron-hosted tools |
 
 **Exports:**
 ```javascript
@@ -721,7 +615,7 @@ The `windowType` field in the manifest determines which embedding path is used:
 
 ### src/main/electronBridge.js
 
-JSON-based window control for Electron tools (like OpenPLC Editor).
+JSON-based window control for Electron-hosted tools.
 
 **Exports:**
 ```javascript
@@ -812,47 +706,54 @@ function initTheme()                      // Initialize theme
 
 Workspace loading and history management.
 
-**Exports:**
+Renderer modules are plain scripts loaded by `<script>` tags in the HTML files,
+not ES modules — functions are global, not exported.
+
+**Functions:**
 ```javascript
-async function loadWorkspaces()
-async function loadWorkspaceHistory(workspaceId, loadMore)
-async function handleClearHistory()
-async function handleSaveSession()
-async function handleLoadSession()
+switchWorkspace(workspaceId, opts)
+renderInFlightTurn(workspaceId)
+loadWorkspaces()
+handleClearHistory()
+handleSaveSession()
+handleLoadSession()
 ```
 
 ### src/renderer/ui/messages.js
 
 Message rendering and display.
 
-**Exports:**
+**Functions:**
 ```javascript
-function appendMessage(role, content, reasoning, timestamp, meta)
-function appendSystemMessage(content, options)
-function createMessageElement(role, content, reasoning, timestamp, meta)
-function clearMessages()
-function scrollToBottom(force)
+appendMessage(role, content, reasoning, _toolCallFlag, timestamp, metadata)
+appendSystemMessage(content, isError)
+createMessageElement(role, content, reasoning, timestamp, metadata)
+buildEmptyChatGuide()      // empty-workspace "Start here" guide
+removeEmptyChatGuide()
+clearMessages()
 ```
 
 ### src/renderer/chat/input.js
 
 Chat input handling.
 
-**Exports:**
+**Functions:**
 ```javascript
-function setupAutoResize()
-async function handleSend()
-function handleStop()
+sendCommand(content)
+handleSend()
+stopCommand()
+setupAutoResize()
+attachImage(filePath) / attachDroppedImages(files)
 ```
 
 ### src/renderer/tool/toolSelector.js
 
 Tool selector rendering.
 
-**Exports:**
+**Functions:**
 ```javascript
-function renderToolSelector(tools)
-function updateStartStopButtons(tool, overrideStatus)
+renderToolSelector(tools)
+updateStartStopButtons(tool, overrideStatus, isEmbedded)
 ```
 
 ## Utilities
@@ -878,38 +779,16 @@ Standardized error codes and result factory.
 
 **Exports:**
 ```javascript
-const codes = {
-  // General
-  UNKNOWN_ERROR: 'E000',
-  INVALID_ARGUMENT: 'E001',
-  NOT_FOUND: 'E002',
-  
-  // Network
-  NETWORK_ERROR: 'E100',
-  TIMEOUT: 'E101',
-  CONNECTION_REFUSED: 'E102',
-  
-  // Tools
-  TOOL_NOT_FOUND: 'E200',
-  TOOL_LAUNCH_FAILED: 'E201',
-  TOOL_COMMUNICATION_ERROR: 'E202',
-  
-  // AI
-  PROVIDER_ERROR: 'E300',
-  RATE_LIMITED: 'E301',
-  INVALID_RESPONSE: 'E302',
-  
-  // Files
-  FILE_NOT_FOUND: 'E400',
-  PERMISSION_DENIED: 'E401',
-  INVALID_FORMAT: 'E402',
-};
-
-function result(code, message, details)
-function wrap(fn, code, message)
-function isErrorResult(result)
-function isRetryable(result)
+codes        // flat map of string codes, e.g. WORKSPACE_NOT_FOUND
+result(code, message, details)   // → { success:false, error:{code,message,details,timestamp} }
+wrap(err, code, context)         // → Error with .code, .context, original stack
+isErrorResult(value)
+isRetryable(err)
 ```
+
+Codes are the same string on both sides, e.g. `codes.WORKSPACE_NOT_FOUND ===
+'WORKSPACE_NOT_FOUND'`. The renderer maps them to user-facing text in
+`src/renderer/core/utils.js` (`rendererErrorMap`).
 
 ### src/main/retry.js
 
@@ -917,8 +796,7 @@ Exponential backoff retry logic.
 
 **Exports:**
 ```javascript
-async function withRetry(fn, options)
-// Options: { maxRetries: 3, delay: 1000, backoff: 2 }
+withRetry(fn, options), sleep(ms)
 ```
 
 ### src/main/validation.js
@@ -927,57 +805,36 @@ Input validation utilities.
 
 **Exports:**
 ```javascript
-function validateToolConfig(config)
-function validateProviderConfig(config)
-function validateWorkspaceConfig(config)
+validateActiveTool, validateJsonRpcEndpoint, registerValidationHandlers(ipcMain)
 ```
 
 ### src/main/errorBoundary.js
 
 Global crash protection.
 
-**Exports:**
-```javascript
-function registerErrorBoundary()
-```
+Registered as a side effect when `main.js` requires it — there is no exported
+setup function. Exports only `reset()` to clear the uncaught-exception counter
+after a recovery.
 
 ### src/main/codeview.js
 
-Code editor workspace (native).
+The CodeView in-memory editor workspace store. Every `cv_*` tool handler in
+`tools/codeviewTools.js` is a thin wrapper over these functions.
 
 **Exports:**
 ```javascript
-function cv_open(name, path)
-function cv_close(name, options)
-function cv_get_content(name)
-function cv_get_diff(name)
-function cv_write_file(name, content)
-function cv_apply_edit(name, oldString, newString)
-function cv_info(name)
-// ... and more cv_* functions
+CodeView, WorkspaceManager,
+isSupportedTextFile, getSupportedTextExtensions()
+
+cv_open, cv_open_in_memory, cv_close, cv_discard, cv_list_workspaces,
+cv_get_line, cv_get_lines, cv_set_line, cv_insert_after, cv_insert_before,
+cv_delete_line, cv_find, cv_replace, cv_get_content, cv_get_diff,
+cv_write_file, cv_apply_edit, cv_get_context, cv_save, cv_reset, cv_info
 ```
 
-**Exports:**
-```javascript
-// Validators
-function isValidUUID(str)                 // Check UUID format
-function isValidPort(num)                 // Check port number
-function isValidURL(str)                  // Check URL format
-function isValidPath(str)                 // Check path validity
-
-// Sanitizers
-function sanitizePath(path)               // Sanitize file path
-function sanitizeCommand(cmd)             // Sanitize command
-
-// Schemas
-const ProviderSchema = Joi.object({...});
-const ToolSchema = Joi.object({...});
-
-// Validation
-function validateProvider(config)           // Validate provider config
-function validateTool(config)             // Validate tool config
-```
+Emits `codeview-changed` on the event bus; the orchestrator broadcasts it to
+`/codeview/ws` subscribers.
 
 ---
 
-For tool integration details, see TOOLS.md.
+For tool integration details, see [SONG-RPC-TOOL-GUIDE.md](../../../SONG-RPC-TOOL-GUIDE.md).

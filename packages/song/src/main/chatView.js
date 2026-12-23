@@ -1231,8 +1231,12 @@ async _sendMessageInternal(content, options = {}) {
           );
 
       if (!this.preserveInterruptedTurn(workspace, options, errResult, 'interrupted by error')) {
-        // No partial context to preserve - just add the error message
-        const displayMsg = errResult.error.details?.originalError
+        // No partial context to preserve - just add the error message.
+        // INTERNAL_ERROR is the generic wrapper around a plain thrown Error,
+        // so its code carries no information for the reader — drop it and show
+        // the message itself. Specific codes stay prefixed.
+        const isGenericCode = errResult.error.code === codes.INTERNAL_ERROR;
+        const displayMsg = (errResult.error.details?.originalError && !isGenericCode)
           ? `${errResult.error.code}: ${errResult.error.message}`
           : errResult.error.message;
         this.addMessage('system', `Error: ${displayMsg}`, { error: true, errorCode: errResult.error.code });
@@ -2234,10 +2238,17 @@ async _sendMessageInternal(content, options = {}) {
     dlog('callProvider START | endpoint:', endpoint, '| model:', model);
 
     if (!endpoint) {
-      throw new Error(`No endpoint configured for provider "${provider.id}"`);
+      throw new Error(
+        `The "${provider.id}" provider has no address configured. ` +
+        `Open Configuration (the gear icon) → Models, pick a provider, and enter its address.`
+      );
     }
     if (!model) {
-      throw new Error(`No model selected for provider "${provider.id}"`);
+      throw new Error(
+        `No model is selected for "${provider.id}". ` +
+        `Pick one from the Model dropdown at the top of the window, ` +
+        `or open Configuration (the gear icon) → Models to set one up.`
+      );
     }
 
     // Build base messages array

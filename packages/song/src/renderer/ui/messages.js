@@ -102,6 +102,11 @@ function appendMessage(role, content, reasoning = null, _toolCallFlag = false, t
   const normalizedContent = typeof content === 'string' ? content : String(content || '');
   const normalizedReasoning = typeof reasoning === 'string' ? reasoning.trim() : '';
 
+  // Real conversation content is arriving — the "Start here" guide has done
+  // its job. System notices (errors, status lines) do NOT remove it: those are
+  // exactly the moments a new user still needs the instructions.
+  if (role !== 'system') removeEmptyChatGuide();
+
   // Tool-call bubble: centred one-liner, no avatar, distinct styling
   if (role === 'tool' || _toolCallFlag) {
     const msgId = metadata && metadata.messageId
@@ -226,6 +231,35 @@ function appendSystemMessage(content, isError = false) {
   scrollToBottom();
 }
 
+/**
+ * Build the empty-chat "what do I do now?" guide shown when a workspace has no
+ * messages yet. Plain-language steps, in the order a new user has to do them.
+ * @returns {string} HTML for the guide block.
+ */
+function buildEmptyChatGuide() {
+  return `
+    <div class="chat-guide" id="chatGuide">
+      <strong>Start here</strong>
+      <ol>
+        <li>Pick an AI provider and model in the <em>Provider</em> and <em>Model</em> boxes at the top of the window.</li>
+        <li>No models listed? Click the <em>gear</em> icon and add a provider on the <em>Models</em> tab.</li>
+        <li>Type a message below and press Enter.</li>
+      </ol>
+      <p>Optional: add a tool (Blender, ComfyUI, and more) from <em>gear → External Tools</em>.</p>
+    </div>
+  `;
+}
+
+/**
+ * Remove the empty-chat guide. Called as soon as real content exists so it
+ * never sits above a loaded conversation.
+ * @returns {void}
+ */
+function removeEmptyChatGuide() {
+  const guide = document.getElementById('chatGuide');
+  if (guide) guide.remove();
+}
+
 
 /**
  * Clear all messages from the UI and reset the in-memory history.
@@ -234,7 +268,7 @@ function appendSystemMessage(content, isError = false) {
 function clearMessages() {
   messagesContainer.innerHTML = `
     <div class="msg-divider"><span>Today</span></div>
-    <div class="msg-system">Welcome to Song</div>
+    ${buildEmptyChatGuide()}
   `;
   messageHistory = [];
   // Drop any tracked streaming bubbles whose DOM rows are now detached (they
@@ -334,6 +368,9 @@ async function loadWorkspaceHistory(workspaceId, loadMore = false) {
       messagesContainer.scrollTop = oldScrollTop + (messagesContainer.scrollHeight - oldScrollHeight);
     } else {
       messagesContainer.appendChild(fragment);
+      // This workspace has history, so the "Start here" guide must go — it
+      // would otherwise sit above a loaded conversation.
+      if (history.length > 0) removeEmptyChatGuide();
       setTimeout(() => {
         if (workspaceId === currentWorkspaceId) scrollToBottom(true);
       }, 50);
