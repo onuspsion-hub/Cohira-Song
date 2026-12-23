@@ -9,6 +9,10 @@
  * @returns {Promise<void>}
  */
 async function handleOpenDocument(filePaths = undefined) {
+  if (!currentWorkspaceId) {
+    appendSystemMessage('Select a workspace before attaching a document.', true);
+    return;
+  }
   uploadBtn.disabled = true;
   uploadBtn.style.opacity = '0.4';
 
@@ -21,27 +25,33 @@ async function handleOpenDocument(filePaths = undefined) {
     }
     if (result.canceled || !result.files?.length) return;
 
-    const prompts = [];
+    const documents = pendingDocumentsByWorkspace.get(currentWorkspaceId) || [];
     for (const file of result.files) {
       if (file.error) {
         appendSystemMessage(`✗ ${file.fileName} — ${file.error}`, true);
-      } else if (file.opened) {
-        prompts.push(
-          `I opened "${file.fileName}" in CodeView (workspace: ${file.codeViewName}; path: ${file.path}). ` +
+        continue;
+      }
+
+      const modelPrompt = file.opened
+        ? `I opened "${file.fileName}" in CodeView (workspace: ${file.codeViewName}; path: ${file.path}). ` +
           `File size: ${formatDocumentSize(file.sizeBytes)}. If it is small, you can read it in full; ` +
           `if it is large, do not try to read the entire file—inspect only the relevant sections.`
-        );
-      } else {
-        prompts.push(`Please inspect this file: ${file.path}`);
-      }
+        : `Please inspect this file: ${file.path}`;
+      documents.push({
+        kind: 'document',
+        name: file.fileName,
+        path: file.path,
+        sizeBytes: file.sizeBytes,
+        codeViewName: file.codeViewName || null,
+        opened: !!file.opened,
+        modelPrompt,
+      });
     }
 
-    if (prompts.length > 0) {
-      const draft = chatInput.value.trimEnd();
-      chatInput.value = [draft, ...prompts].filter(Boolean).join('\n\n');
-      chatInput.dispatchEvent(new Event('input', { bubbles: true }));
+    if (documents.length > 0) {
+      pendingDocumentsByWorkspace.set(currentWorkspaceId, documents);
+      renderPendingAttachments();
       chatInput.focus();
-      appendSystemMessage('File details added to the chat input. Review and send when ready.', false);
     }
 
   } catch (err) {

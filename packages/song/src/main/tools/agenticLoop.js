@@ -10,6 +10,7 @@ const internalToolsState = require('../internalToolsState');
 const eventBus = require('../eventBus');
 const { logger } = require('../logger');
 const { stripSpecialTokens } = require('../localModelOutput');
+const localMedia = require('../localMedia');
 const { randomUUID } = require('crypto');
 
 const MAX_ROUNDS = 200;
@@ -37,6 +38,7 @@ async function agenticLoop(callOnce, messages, opts = {}) {
   }
 
   const loopMessages = [...messages];
+  localMedia.registerFromValue(loopMessages);
   let round = 0;
   const executedToolCalls = [];
 
@@ -45,6 +47,7 @@ async function agenticLoop(callOnce, messages, opts = {}) {
 
   // Listen for push events from external sources (JSON-RPC, MCP)
   const pushEventHandler = (event) => {
+    localMedia.registerFromValue(event.params);
     const formatted = `[Push Event from ${event.source}:${event.endpointId}] ${event.method}: ${JSON.stringify(event.params)}`;
     logger.debug({ source: event.source, method: event.method }, '[AgenticLoop] Push event received');
     pendingPushEvents.push(formatted);
@@ -248,6 +251,7 @@ async function agenticLoop(callOnce, messages, opts = {}) {
       };
       try {
         const result = await executeTool(tc.function.name, args, toolContext);
+        localMedia.registerFromValue(result);
         // Strip special/control tokens (e.g. <|endoftext|>) from tool results
         // before they are fed back to the provider. Fetched web content and
         // other external data can contain these tokens, which strict

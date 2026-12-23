@@ -1020,7 +1020,8 @@ async _sendMessageInternal(content, options = {}) {
          throw wrap(new Error('Workspace not found'), codes.WORKSPACE_NOT_FOUND, { workspaceId: this.workspaceId });
        }
 
-      const directInternalAnswer = options.metadata?.imageAttachments?.length ? null : buildDirectInternalAnswer(content, this.messages, options);
+      const hasAttachments = options.metadata?.imageAttachments?.length || options.metadata?.documentAttachments?.length;
+      const directInternalAnswer = hasAttachments ? null : buildDirectInternalAnswer(content, this.messages, options);
        if (directInternalAnswer) {
          this.messages = this.messages.filter(m => m.id !== typingMsg.id);
          const assistantMsg = this.addMessage('assistant', directInternalAnswer.content, {

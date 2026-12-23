@@ -56,35 +56,18 @@ const toolInstaller = require('./toolInstaller');
 const venvManager = require('./venvManager');
 const webViewManager = require('./webViewManager');
 const researchBrowser = require('./researchBrowser');
+const localMedia = require('./localMedia');
 const mcpManager = require('./mcpManager');
 
 // ============================================================================
 // LOCAL MEDIA PROTOCOL (`song-media://`)
 // ============================================================================
 // Lets the model show local images (generated output, screenshots) in chat via
-// `![alt](song-media://<abs-path>)`. Serves files from a strict allowlist of
-// roots (userData + tmp) only, with a path-traversal guard. Must be registered
-// as privileged BEFORE app.whenReady().
+// `![alt](song-media://<abs-path>)`. User-data and temporary images are allowed
+// directly; external tool images must be registered from an actual tool result.
+// Must be registered as privileged BEFORE app.whenReady().
 
 const SONG_MEDIA_SCHEME = 'song-media';
-
-// Roots that song-media:// is allowed to serve from. Resolved lazily because
-// app.getPath('userData') is only valid after the app is ready.
-function songMediaAllowedRoots() {
-  const roots = [];
-  try {
-    roots.push(path.resolve(app.getPath('userData')));
-  } catch (_) {}
-  try {
-    roots.push(path.resolve(os.tmpdir()));
-  } catch (_) {}
-  return roots.filter(Boolean);
-}
-
-function isPathInside(parentDir, candidate) {
-  const rel = path.relative(parentDir, candidate);
-  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
-}
 
 function songMediaMimeType(filePath) {
   const ext = path.extname(filePath).toLowerCase();
@@ -121,25 +104,14 @@ function registerSongMediaProtocol() {
 
 function handleSongMediaRequest(request) {
   try {
-    const url = new URL(request.url);
-    // song-media://<encoded-abs-path> — the host is the (possibly empty) drive
-    // letter on Windows; the pathname carries the rest.
-    let rawPath = decodeURIComponent(url.pathname || '');
-    if (url.host && url.host !== 'localhost') {
-      // Windows absolute paths like song-media://C:/foo/bar.png put "C:" in host.
-      rawPath = `${url.host}${rawPath}`;
-    }
-    if (process.platform === 'win32' && /^\/[a-z]:\//i.test(rawPath)) rawPath = rawPath.slice(1);
+    const rawPath = localMedia.parseUrlPath(request.url);
     if (!rawPath) {
       return new Response('Bad request', { status: 400 });
     }
 
     const absPath = fs.realpathSync(path.resolve(rawPath));
-    const allowed = songMediaAllowedRoots().some((root) => {
-      try { return isPathInside(fs.realpathSync(root), absPath); } catch (_) { return false; }
-    });
-    if (!allowed) {
-      logger.warn({ absPath }, '[Media] Refused song-media request outside allowlist');
+    if (!localMedia.isAllowed(absPath, app)) {
+      logger.warn({ absPath }, '[Media] Refused unregistered song-media request');
       return new Response('Forbidden', { status: 403 });
     }
 
@@ -1603,6 +1575,7 @@ app.on('will-quit', () => {
   // WebContentsView cleanup
   try { webViewManager.destroy(); } catch (_) {}
   try { researchBrowser.browser.destroy(); } catch (_) {}
+  try { localMedia.clear(); } catch (_) {}
 
   // Process management
   try { globalStore.killAllProcesses(); } catch (_) {}

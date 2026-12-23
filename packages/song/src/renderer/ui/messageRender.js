@@ -73,7 +73,7 @@ function renderMessageContent(text) {
     // Markdown images ![alt](url) — before links so the leading ! isn't split
     let html = part.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_, alt, url) => {
       if (!isSafeImageUrl(url)) return `![${alt}](${url})`;
-      return stash(`<img class="chat-image" src="${escapeHtml(url)}" alt="${escapeHtml(alt)}">`);
+      return stash(`<img class="chat-image" src="${escapeHtml(url)}" alt="${escapeHtml(alt)}" loading="lazy" decoding="async" title="Open full-size image">`);
     });
     // Markdown links [text](url)
     html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, text, url) => {
@@ -85,7 +85,7 @@ function renderMessageContent(text) {
       // Strip trailing punctuation that's unlikely part of the URL
       const clean = url.replace(/[.,;:!?)]+$/, '');
       if (isImageUrl(clean)) {
-        return stash(`<img class="chat-image" src="${escapeHtml(clean)}" alt="${escapeHtml(clean)}">`);
+        return stash(`<img class="chat-image" src="${escapeHtml(clean)}" alt="${escapeHtml(clean)}" loading="lazy" decoding="async" title="Open full-size image">`);
       }
       return stash(`<a class="chat-link" href="${clean}" target="_blank">${clean}</a>`);
     });

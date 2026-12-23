@@ -1104,6 +1104,51 @@ async function verifyWebSearchResponses() {
   }
 }
 
+function verifyChatAttachmentContract() {
+  const documentUpload = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'chat', 'documentUpload.js'), 'utf8');
+  const input = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'chat', 'input.js'), 'utf8');
+  const messages = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'ui', 'messages.js'), 'utf8');
+
+  assert.ok(!documentUpload.includes('chatInput.value = [draft'));
+  assert.ok(documentUpload.includes('pendingDocumentsByWorkspace.set'));
+  assert.ok(input.includes('const modelContent = [displayContent || attachmentFallback'));
+  assert.ok(input.includes('displayContent,'));
+  assert.ok(input.includes('sendChatMessage(workspaceId, modelContent, options)'));
+  assert.ok(messages.includes('appendUserAttachmentChips'));
+  assert.ok(messages.includes('metadata.displayContent'));
+}
+
+function verifyLocalMediaRegistration() {
+  const base = fs.mkdtempSync(path.join(os.homedir(), '.song-local-media-'));
+  const directory = path.join(base, 'app-data');
+  const generated = path.join(directory, 'generated image.png');
+  const unrelated = path.join(directory, 'unrelated.png');
+  const externalRoot = path.join(base, 'external');
+  const app = { getPath: () => directory };
+  fs.mkdirSync(directory, { recursive: true });
+  const localMedia = require('./localMedia');
+  try {
+    fs.writeFileSync(generated, 'image');
+    fs.writeFileSync(unrelated, 'other');
+    fs.mkdirSync(externalRoot);
+    localMedia.clear();
+    assert.strictEqual(localMedia.parseUrlPath('song-media://home/psion/.song_comfyui/output/image.png', 'linux'), '/home/psion/.song_comfyui/output/image.png');
+    assert.strictEqual(localMedia.parseUrlPath('song-media:///home/psion/image.png', 'linux'), '/home/psion/image.png');
+    assert.strictEqual(localMedia.isAllowed(generated, app), true, 'temporary paths remain directly allowed');
+
+    const outside = path.join(externalRoot, 'output.png');
+    fs.writeFileSync(outside, 'generated');
+    const outsideApp = { getPath: () => path.join(directory, 'app-data') };
+    assert.strictEqual(localMedia.isAllowed(outside, outsideApp), false);
+    assert.deepStrictEqual(localMedia.registerFromValue({ result: { images: [{ path: outside }] } }), [outside]);
+    assert.strictEqual(localMedia.isAllowed(outside, outsideApp), true);
+    assert.strictEqual(localMedia.isAllowed(path.join(externalRoot, 'not-registered.png'), outsideApp), false);
+  } finally {
+    localMedia.clear();
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+}
+
 function verifyVenvPreservation() {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'song-venv-preserve-'));
   const electronPath = require.resolve('electron');
@@ -1446,7 +1491,7 @@ function verifyTurnIndexMigration() {
   }
 }
 
-verifyArchiveLookup().then(verifyPreparationAbort).then(verifyToolLoopAbort).then(verifyFileToolsWithInMemoryWorkspace).then(verifyFrozenToolResult).then(verifyStableProviderRequests).then(verifyTurnContextPrefix).then(verifyTurnContextPersistence).then(verifyTurnIndexMigration).then(verifyExplicitWebTools).then(verifyBrowserBackedWebTools).then(verifyWebSearchResponses).then(verifyToolLaunchEnvironment).then(verifyMcpCommandResolution).then(verifyVenvPreservation).then(verifyBundledPython).then(verifyCorruptSecretPreservation).then(verifySecureCredentialWrites).then(verifyWindowsInferencePaths).then(() => {
+verifyArchiveLookup().then(verifyPreparationAbort).then(verifyToolLoopAbort).then(verifyFileToolsWithInMemoryWorkspace).then(verifyFrozenToolResult).then(verifyStableProviderRequests).then(verifyTurnContextPrefix).then(verifyTurnContextPersistence).then(verifyTurnIndexMigration).then(verifyExplicitWebTools).then(verifyBrowserBackedWebTools).then(verifyWebSearchResponses).then(verifyChatAttachmentContract).then(verifyLocalMediaRegistration).then(verifyToolLaunchEnvironment).then(verifyMcpCommandResolution).then(verifyVenvPreservation).then(verifyBundledPython).then(verifyCorruptSecretPreservation).then(verifySecureCredentialWrites).then(verifyWindowsInferencePaths).then(() => {
   console.log('✓ Fix 17: archived context is available in bounded pages');
   console.log('✓ Fix 18: stopping during routing or context preparation cancels the turn');
   console.log('✓ Fix 19: stopping prevents additional tool calls');

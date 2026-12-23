@@ -45,8 +45,52 @@ function appendImagePreviews(container, attachments) {
     image.className = 'chat-image';
     image.src = attachment.url;
     image.alt = attachment.name || 'Image';
+    image.loading = 'lazy';
+    image.decoding = 'async';
+    image.title = 'Open full-size image';
     container.appendChild(image);
   }
+}
+
+function appendUserAttachmentChips(container, metadata = {}) {
+  const attachments = [
+    ...(Array.isArray(metadata.imageAttachments) ? metadata.imageAttachments.map(item => ({ ...item, kind: 'image' })) : []),
+    ...(Array.isArray(metadata.documentAttachments) ? metadata.documentAttachments : []),
+  ];
+  if (!attachments.length) return;
+
+  const row = document.createElement('div');
+  row.className = 'chat-attachment-chips';
+  for (const attachment of attachments) {
+    const chip = document.createElement('div');
+    chip.className = 'chat-attachment-chip';
+    chip.title = attachment.modelPrompt || metadata.modelPrompt || (attachment.kind === 'image'
+      ? `Image sent to the model: ${attachment.name || 'image'}`
+      : `Document sent to the model: ${attachment.name || 'document'}`);
+    chip.setAttribute('aria-label', chip.title);
+
+    if (attachment.kind === 'image' && attachment.url?.startsWith('song-media:')) {
+      const image = document.createElement('img');
+      image.className = 'chat-attachment-thumb';
+      image.src = attachment.url;
+      image.alt = attachment.name || 'Image attachment';
+      image.loading = 'lazy';
+      image.decoding = 'async';
+      chip.appendChild(image);
+    } else {
+      const icon = document.createElement('span');
+      icon.className = 'chat-attachment-icon';
+      icon.innerHTML = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>';
+      chip.appendChild(icon);
+    }
+
+    const name = document.createElement('span');
+    name.className = 'chat-attachment-name';
+    name.textContent = attachment.name || (attachment.kind === 'image' ? 'Image' : 'Document');
+    chip.appendChild(name);
+    row.appendChild(chip);
+  }
+  container.appendChild(row);
 }
 
 function appendMessage(role, content, reasoning = null, _toolCallFlag = false, timestamp = null, metadata = {}) {
@@ -130,7 +174,8 @@ function appendMessage(role, content, reasoning = null, _toolCallFlag = false, t
   bubble.innerHTML = role === 'assistant'
     ? buildAssistantBubbleHtml(normalizedContent, normalizedReasoning || null)
     : renderMessageContent(normalizedContent);
-  appendImagePreviews(bubble, metadata.imageAttachments);
+  if (role === 'user') appendUserAttachmentChips(bubble, metadata);
+  else appendImagePreviews(bubble, metadata.imageAttachments);
 
   // Timestamp
   const time = document.createElement('div');
@@ -163,7 +208,7 @@ function appendMessage(role, content, reasoning = null, _toolCallFlag = false, t
   scrollToBottom();
   // Double-RAF: wait for DOM paint + any image/markdown expansion before re-checking scroll
   requestAnimationFrame(() => requestAnimationFrame(() => scrollToBottom()));
-  messageHistory.push({ role, content: normalizedContent, timestamp: now.getTime(), reasoning: normalizedReasoning || null });
+  messageHistory.push({ role, content: normalizedContent, timestamp: now.getTime(), reasoning: normalizedReasoning || null, metadata });
 }
 
 
@@ -262,8 +307,14 @@ async function loadWorkspaceHistory(workspaceId, loadMore = false) {
                      msg.role === 'assistant' ? 'assistant' :
                      msg.role === 'tool' ? 'tool' : 'system';
         
-        // Build metadata: history stores metadata fields at top level, live messages nest them.
-        let meta = { ...(msg.metadata || {}), ...(msg.imageAttachments ? { imageAttachments: msg.imageAttachments } : {}) };
+        // Build metadata: history stores attachment fields at top level, live messages nest them.
+        let meta = {
+          ...(msg.metadata || {}),
+          ...(msg.imageAttachments ? { imageAttachments: msg.imageAttachments } : {}),
+          ...(msg.documentAttachments ? { documentAttachments: msg.documentAttachments } : {}),
+          ...(typeof msg.displayContent === 'string' ? { displayContent: msg.displayContent } : {}),
+          ...(typeof msg.modelPrompt === 'string' ? { modelPrompt: msg.modelPrompt } : {}),
+        };
         if (msg.toolName) meta = { ...meta, toolName: msg.toolName, toolArgs: msg.toolArgs, toolStatus: msg.toolStatus, toolCallId: msg.toolCallId, messageId: msg.id };
         else meta = { ...meta, messageId: msg.id };
         
@@ -312,6 +363,9 @@ async function loadWorkspaceHistory(workspaceId, loadMore = false) {
  */
 function createMessageElement(role, content, reasoning, timestamp, metadata = {}) {
   const now = timestamp ? new Date(timestamp) : new Date();
+  const visibleContent = role === 'user' && typeof metadata.displayContent === 'string'
+    ? metadata.displayContent
+    : content;
   const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
   if (role === 'system') {
@@ -351,8 +405,9 @@ function createMessageElement(role, content, reasoning, timestamp, metadata = {}
   
   bubble.innerHTML = role === 'assistant'
     ? buildAssistantBubbleHtml(content, reasoning)
-    : renderMessageContent(content);
-  appendImagePreviews(bubble, metadata.imageAttachments);
+    : renderMessageContent(visibleContent || '');
+  if (role === 'user') appendUserAttachmentChips(bubble, metadata);
+  else appendImagePreviews(bubble, metadata.imageAttachments);
 
   // Timestamp
   const time = document.createElement('div');

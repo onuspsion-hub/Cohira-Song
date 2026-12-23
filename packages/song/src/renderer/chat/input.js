@@ -5,32 +5,58 @@
 
 // ====== PROCESSING STATE ======
 const pendingImagesByWorkspace = new Map();
+const pendingDocumentsByWorkspace = new Map();
 const busyByWorkspace = new Map();
 const busyVersionByWorkspace = new Map();
 const processingSyncTokenByWorkspace = new Map();
 
-function renderPendingImages() {
+function renderPendingAttachments() {
   const container = document.getElementById('imageAttachments');
   if (!container) return;
   container.replaceChildren();
-  const images = pendingImagesByWorkspace.get(currentWorkspaceId) || [];
-  images.forEach((image, index) => {
+  const imageList = pendingImagesByWorkspace.get(currentWorkspaceId) || [];
+  const documentList = pendingDocumentsByWorkspace.get(currentWorkspaceId) || [];
+
+  const appendItem = (attachment, index, collection, type) => {
     const item = document.createElement('div');
     item.className = 'image-attachment';
-    const preview = document.createElement('img');
-    preview.src = image.url;
-    preview.alt = image.name;
+    item.title = attachment.modelPrompt || (type === 'image'
+      ? `Image attachment: ${attachment.name}`
+      : `Document attachment: ${attachment.name}`);
+
+    if (type === 'image') {
+      const preview = document.createElement('img');
+      preview.src = attachment.url;
+      preview.alt = attachment.name;
+      item.appendChild(preview);
+    } else {
+      const icon = document.createElement('span');
+      icon.className = 'document-attachment-icon';
+      icon.innerHTML = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>';
+      item.appendChild(icon);
+    }
+
     const name = document.createElement('span');
-    name.textContent = image.name;
+    name.textContent = attachment.name;
     const remove = document.createElement('button');
     remove.type = 'button';
     remove.textContent = '\u00d7';
-    remove.title = 'Remove image';
-    remove.setAttribute('aria-label', `Remove ${image.name}`);
-    remove.addEventListener('click', () => { images.splice(index, 1); renderPendingImages(); });
-    item.append(preview, name, remove);
+    remove.title = `Remove ${attachment.name}`;
+    remove.setAttribute('aria-label', `Remove ${attachment.name}`);
+    remove.addEventListener('click', () => {
+      collection.splice(index, 1);
+      renderPendingAttachments();
+    });
+    item.append(name, remove);
     container.appendChild(item);
-  });
+  };
+
+  imageList.forEach((attachment, index) => appendItem(attachment, index, imageList, 'image'));
+  documentList.forEach((attachment, index) => appendItem(attachment, index, documentList, 'document'));
+}
+
+function renderPendingImages() {
+  renderPendingAttachments();
 }
 
 async function attachImage(filePath = undefined) {
@@ -50,7 +76,7 @@ async function attachImage(filePath = undefined) {
   if (!result?.attachment) return;
   images.push(result.attachment);
   pendingImagesByWorkspace.set(workspaceId, images);
-  renderPendingImages();
+  renderPendingAttachments();
 }
 
 async function attachDroppedImages(files) {
@@ -131,7 +157,7 @@ async function stopCommand() {
  * @returns {Promise<void>}
  */
 async function syncProcessingState(workspaceId) {
-  renderPendingImages();
+  renderPendingAttachments();
   if (!workspaceId) {
     renderProcessingState();
     return;
@@ -170,9 +196,11 @@ async function syncProcessingState(workspaceId) {
  * @returns {Promise<void>}
  */
 async function sendCommand(content) {
-  if (!content.trim()) return;
-
   const workspaceId = currentWorkspaceId;
+  const hasPendingImages = (pendingImagesByWorkspace.get(workspaceId) || []).length > 0;
+  const hasPendingDocuments = (pendingDocumentsByWorkspace.get(workspaceId) || []).length > 0;
+  if (!content.trim() && !hasPendingImages && !hasPendingDocuments) return;
+
   const renderGeneration = workspaceRenderGeneration;
   if (!workspaceId) {
     appendSystemMessage('No workspace selected — please pick one in the toolbar.', true);
@@ -184,9 +212,27 @@ async function sendCommand(content) {
   }
 
   const imageAttachments = [...(pendingImagesByWorkspace.get(workspaceId) || [])];
+  const documentAttachments = [...(pendingDocumentsByWorkspace.get(workspaceId) || [])];
   pendingImagesByWorkspace.delete(workspaceId);
-  renderPendingImages();
-  appendMessage('user', content, null, false, null, { imageAttachments });
+  pendingDocumentsByWorkspace.delete(workspaceId);
+  renderPendingAttachments();
+
+  const displayContent = content.trim();
+  const attachmentPrompts = documentAttachments.map(document => document.modelPrompt).filter(Boolean);
+  const attachmentFallback = imageAttachments.length && documentAttachments.length
+    ? 'Please inspect the attached images and documents.'
+    : imageAttachments.length
+      ? 'Please inspect the attached image.'
+      : 'Please inspect the attached document.';
+  const modelContent = [displayContent || attachmentFallback, ...attachmentPrompts].filter(Boolean).join('\n\n');
+  const attachmentMetadata = {
+    displayContent,
+    modelPrompt: modelContent,
+    imageAttachments,
+    documentAttachments,
+  };
+
+  appendMessage('user', displayContent, null, false, null, attachmentMetadata);
   chatInput.value = '';
   chatInput.style.height = 'auto';
   setProcessing(true, workspaceId);
@@ -199,7 +245,7 @@ async function sendCommand(content) {
   // via assistant-stream-started events
 
   try {
-    const options = { metadata: { imageAttachments } };
+    const options = { metadata: attachmentMetadata };
     const toolContext = workspaceToolContexts.get(workspaceId);
     const activeTool = toolContext || (workspaceReadyId === workspaceId
       ? { id: activeToolId, systemPrompt: currentSystemPrompt }
@@ -208,7 +254,7 @@ async function sendCommand(content) {
       options.systemPrompt = activeTool.systemPrompt;
     }
 
-    const response = await window.songApi.sendChatMessage(workspaceId, content, options);
+    const response = await window.songApi.sendChatMessage(workspaceId, modelContent, options);
     
     // Small delay to allow any in-flight streaming events to arrive and be processed
     // This ensures late-arriving chunks are handled before we finalize
@@ -291,9 +337,10 @@ function handleSend() {
   }
   const content = chatInput.value.trim();
   const hasImages = (pendingImagesByWorkspace.get(currentWorkspaceId) || []).length > 0;
-  if (!content && !hasImages) return;
-  
-  sendCommand(content || 'Please describe the attached image.');
+  const hasDocuments = (pendingDocumentsByWorkspace.get(currentWorkspaceId) || []).length > 0;
+  if (!content && !hasImages && !hasDocuments) return;
+
+  sendCommand(content);
 }
 
 
