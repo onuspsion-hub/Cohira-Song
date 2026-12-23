@@ -373,7 +373,7 @@ module.exports = {
           name: 'song',
           bin: 'Song',
           productName: 'Song',
-          maintainer: 'Kilo AI <song@kilo.ai>',
+          maintainer: 'Song Project <song@cohira.ai>',
           homepage: 'https://cohira.ai',
           icon: './build-resources/icon.png',
           categories: ['Development'],
