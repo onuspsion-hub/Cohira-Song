@@ -908,16 +908,16 @@
         <!-- Sidebar: Tool List -->
         <div class="sidebar">
           <div class="section-header">
-            <h3>Installed Tools</h3>
+            <h3>Installed Tools<button type="button" class="help-dot" aria-label="Help" data-tip-title="Installed Tools" data-tip="The programs Song can drive for you.&#10;Song does not come with any — download the .songtool files you want from the tools folder, then add them here.&#10;Each tool needs its own program installed first (Blender needs Blender, and so on).">?</button></h3>
             <button class="btn btn-small" id="btn-refresh-tools" data-tip="Reload the list of installed tools.">↻</button>
           </div>
 	          <div class="list-container" id="external-tool-list">
 	            <div class="loading">Loading tools...</div>
 	          </div>
 	          <div class="sidebar-actions">
-	            <button class="btn btn-primary" id="btn-add-tool">Add Tool</button>
+	            <button class="btn btn-primary" id="btn-add-tool" data-tip="Install a tool you downloaded from the tools folder.">Add Tool</button>
 	            <button class="btn" id="btn-browse-tools" data-tip="Open the Song tools folder on GitHub in your browser, so you can download the tools you want.">Get Tools</button>
-	            <button class="btn btn-danger" id="btn-clear-all-tools">Clear All</button>
+	            <button class="btn btn-danger" id="btn-clear-all-tools" data-tip="Uninstall every tool and delete their files.&#10;You can install them again from the tools folder.">Clear All</button>
 	          </div>
 	          <p class="sidebar-note">Song starts with no tools installed. Download the .songtool files you want from the tools folder, then add them here.</p>
         </div>
@@ -940,7 +940,7 @@
     <!-- Embedders Tab -->
     <div class="tab-panel" id="tab-embedders">
       <div class="config-section">
-        <h3>Embedding Provider</h3>
+        <h3>Embedding Provider<button type="button" class="help-dot" aria-label="Help" data-tip-title="Embeddings" data-tip="Song turns your documents into lists of numbers (embeddings) so it can find the parts that match a question.&#10;That is what lets the AI quote your own files.&#10;Pick the simplest option that works: None needs no setup, Ollama or LM Studio use a model you already run.">?</button></h3>
         <p class="description">Choose how to generate embeddings for RAG (Retrieval-Augmented Generation)</p>
 
         <div class="provider-option" data-provider="none">
@@ -973,21 +973,21 @@
         <h3>Ollama Settings</h3>
 
         <div class="form-group">
-          <label class="form-label" for="ollama-endpoint">Endpoint</label>
+          <label class="form-label" for="ollama-endpoint">Endpoint<button type="button" class="help-dot" aria-label="Help" data-tip-title="Endpoint" data-tip="Where your Ollama server is listening.&#10;Leave it as-is unless you moved Ollama to another machine or port.">?</button></label>
           <div class="input-with-button">
             <input type="text" class="form-input" id="ollama-endpoint" value="http://localhost:11434">
-            <button class="btn" id="btn-fetch-ollama-models">Fetch Models</button>
+            <button class="btn" id="btn-fetch-ollama-models" data-tip="Ask Ollama for the list of embedding models it has.">Fetch Models</button>
           </div>
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="ollama-model">Model</label>
+          <label class="form-label" for="ollama-model">Model<button type="button" class="help-dot" aria-label="Help" data-tip-title="Embedding model" data-tip="The model Ollama uses to make embeddings.&#10;An embedding model is not a chat model — pick something like nomic-embed-text, not a general assistant.">?</button></label>
           <select class="form-select" id="ollama-model">
             <option value="">Select a model...</option>
           </select>
         </div>
 
-        <button class="btn" id="btn-test-ollama">Test Connection</button>
+        <button class="btn" id="btn-test-ollama" data-tip="Check that Song can reach Ollama at this address.">Test Connection</button>
       </div>
 
       <!-- LM Studio Settings -->
@@ -995,21 +995,21 @@
         <h3>LM Studio Settings</h3>
 
         <div class="form-group">
-          <label class="form-label" for="lmstudio-endpoint">Endpoint</label>
+          <label class="form-label" for="lmstudio-endpoint">Endpoint<button type="button" class="help-dot" aria-label="Help" data-tip-title="Endpoint" data-tip="Where your LM Studio server is listening.&#10;Leave it as-is unless you moved LM Studio to another machine or port.">?</button></label>
           <div class="input-with-button">
             <input type="text" class="form-input" id="lmstudio-endpoint" value="http://localhost:1234">
-            <button class="btn" id="btn-fetch-lm-models">Fetch Models</button>
+            <button class="btn" id="btn-fetch-lm-models" data-tip="Ask LM Studio for the list of embedding models it has.">Fetch Models</button>
           </div>
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="lmstudio-model">Model</label>
+          <label class="form-label" for="lmstudio-model">Model<button type="button" class="help-dot" aria-label="Help" data-tip-title="Embedding model" data-tip="The model LM Studio uses to make embeddings.&#10;Pick an embedding model, not a chat model.">?</button></label>
           <select class="form-select" id="lmstudio-model">
             <option value="">Select a model...</option>
           </select>
         </div>
 
-        <button class="btn" id="btn-test-lmstudio">Test Connection</button>
+        <button class="btn" id="btn-test-lmstudio" data-tip="Check that Song can reach LM Studio at this address.">Test Connection</button>
       </div>
 
       <!-- Test Embedding -->
@@ -1017,19 +1017,19 @@
         <h3>Test Embedding</h3>
 
         <div class="form-group">
-          <label class="form-label" for="test-embed-text">Text to embed</label>
+          <label class="form-label" for="test-embed-text">Text to embed<button type="button" class="help-dot" aria-label="Help" data-tip-title="Test Embedding" data-tip="Type a sentence and Song turns it into numbers the same way it will for your documents.&#10;This is just a check — it does not change anything. If it works, your documents will index.">?</button></label>
           <textarea class="form-textarea" id="test-embed-text" rows="2" placeholder="Enter text to generate embedding..."></textarea>
         </div>
 
-        <button class="btn" id="btn-test-embed">Generate Embedding</button>
+        <button class="btn" id="btn-test-embed" data-tip="Turn the text above into an embedding and show the result.">Generate Embedding</button>
 
         <div class="mt-3" id="embed-result" style="display: none;">
           <div class="form-group">
-            <label class="form-label">Result Preview</label>
+            <label class="form-label">Result Preview<button type="button" class="help-dot" aria-label="Help" data-tip-title="Result Preview" data-tip="The first numbers of the embedding Song produced.&#10;You do not need to read them — the important thing is that some came back at all.">?</button></label>
             <pre class="form-textarea" id="embed-preview" style="min-height: 60px; font-size: 11px; overflow: auto;"></pre>
           </div>
           <div class="form-group">
-            <label class="form-label">Dimensions: <span id="embed-dimensions">-</span></label>
+            <label class="form-label">Dimensions: <span id="embed-dimensions">-</span><button type="button" class="help-dot" aria-label="Help" data-tip-title="Dimensions" data-tip="How many numbers make up one embedding.&#10;Each embedding model has its own size. Song stores it as-is; you do not need to change anything.">?</button></label>
           </div>
           <div class="form-group">
             <label class="form-label">Tokens: <span id="embed-tokens">-</span></label>
@@ -1039,7 +1039,7 @@
 
       <!-- Vector Store -->
       <div class="config-section">
-        <h3>Vector Store</h3>
+        <h3>Vector Store<button type="button" class="help-dot" aria-label="Help" data-tip-title="Vector Store" data-tip="The database that holds your documents' embeddings, so Song can search them.&#10;Re-index after changing the embedding provider; clear it only if something is wrong.">?</button></h3>
 
         <div class="form-group">
           <label class="form-label">Status</label>
@@ -1047,8 +1047,8 @@
         </div>
 
         <div class="form-actions danger-zone">
-          <button class="btn" id="btn-reindex">Re-index All Documents</button>
-          <button class="btn btn-danger" id="btn-clear-db">Clear Database</button>
+          <button class="btn" id="btn-reindex" data-tip="Rebuild every document's embeddings with the provider you have chosen.&#10;Do this after switching embedding provider, or if search stops finding things.">Re-index All Documents</button>
+          <button class="btn btn-danger" id="btn-clear-db" data-tip="Delete the whole vector database.&#10;Your original files stay, but Song forgets them until you re-index. Cannot be undone.">Clear Database</button>
         </div>
       </div>
 
@@ -1060,7 +1060,7 @@
     <!-- Theme Tab -->
     <div class="tab-panel" id="tab-theme">
       <div class="config-section">
-        <h3>Appearance</h3>
+        <h3>Appearance<button type="button" class="help-dot" aria-label="Help" data-tip-title="Appearance" data-tip="Pick how Song looks. System follows your computer's light/dark setting and switches with it.&#10;Nothing here changes how the AI behaves — only the colours.">?</button></h3>
         <p class="description">Choose how Song follows the Cohira interface palette.</p>
         <div class="preset-grid">
           <button class="preset-btn" data-mode="system" aria-pressed="false">
@@ -1079,7 +1079,7 @@
       </div>
 
       <div class="config-section">
-        <h3>Advanced Colors</h3>
+        <h3>Advanced Colors<button type="button" class="help-dot" aria-label="Help" data-tip-title="Advanced Colors" data-tip="Change one colour at a time: the page background, text, borders, the accent colour and so on.&#10;Most people never need this. If you change a colour, Song keeps the theme you are currently in (light or dark) and stops following the system setting.">?</button></h3>
         <p class="description">Fine tune individual theme tokens. Editing colors pins the theme to the current light or dark palette.</p>
         <div class="color-grid" id="color-grid">
           <!-- Populated by JS -->
@@ -1097,14 +1097,14 @@
 
       <div class="form-actions sticky-action-row">
         <button class="btn btn-primary" id="btn-save-theme">Save Theme</button>
-        <button class="btn" id="btn-reset-theme">Reset to Default</button>
+        <button class="btn" id="btn-reset-theme" data-tip="Put every colour back to Song's default palette.">Reset to Default</button>
       </div>
     </div>
 
     <!-- Internal Tools Tab -->
     <div class="tab-panel" id="tab-internal-tools">
       <div class="config-section">
-        <h3>Internal Tools</h3>
+        <h3>Internal Tools<button type="button" class="help-dot" aria-label="Help" data-tip-title="Internal Tools" data-tip="These are the built-in abilities Song gives the AI: read and write files, run commands, search the web, and so on.&#10;Every enabled tool is described to the model on every message, so turning off the ones you never use leaves more room for the conversation — that matters most on small local models.&#10;A tool you switch off here is simply not offered to the AI.">?</button></h3>
         <p class="description">
           Enable or disable individual internal tools to reduce context window usage
           on lower-end models. Disabled tools will not be shown to the AI.
@@ -1112,8 +1112,8 @@
         </p>
 
         <div class="form-actions mb-4">
-          <button class="btn" id="btn-enable-all-tools">Enable All</button>
-          <button class="btn" id="btn-disable-all-tools">Disable All</button>
+          <button class="btn" id="btn-enable-all-tools" data-tip="Turn every built-in tool on.">Enable All</button>
+          <button class="btn" id="btn-disable-all-tools" data-tip="Turn every built-in tool off. The AI will only talk — it will not touch files, run commands or search the web.">Disable All</button>
           <button class="btn btn-primary" id="btn-save-internal-tools">Save Changes</button>
         </div>
 
@@ -1146,7 +1146,7 @@
         <!-- Main: Document Details & RAG Controls -->
         <div class="main-content">
           <div class="config-section">
-            <h3>RAG Mode</h3>
+            <h3>RAG Mode<button type="button" class="help-dot" aria-label="Help" data-tip-title="RAG Mode" data-tip="Decides whether Song looks things up in your documents before answering.&#10;Off = ignore documents. RAG (the default) = find the few passages that match the question and give those to the AI.&#10;Full Context = hand over every document, every time — best for a small library, but it eats the context window fast.&#10;Summary = let the AI look passages up for itself. Try RAG first.">?</button></h3>
             <p class="description">Control how documents are used in conversations.</p>
 
             <div class="form-group">
@@ -1160,10 +1160,10 @@
             </div>
 
             <div class="form-group" id="rag-settings-group">
-              <label class="form-label" for="rag-topn">Max Results (topN)</label>
+              <label class="form-label" for="rag-topn">Max Results (topN)<button type="button" class="help-dot" aria-label="Help" data-tip-title="Max Results (topN)" data-tip="How many matching passages Song hands the AI for each question.&#10;More = it can see more evidence, but the prompt gets longer and slower. 4 is a good balance; raise it if answers miss things.">?</button></label>
               <input type="number" class="form-input" id="rag-topn" value="4" min="1" max="20">
 
-              <label class="form-label mt-2" for="rag-threshold">Similarity Threshold</label>
+              <label class="form-label mt-2" for="rag-threshold">Similarity Threshold<button type="button" class="help-dot" aria-label="Help" data-tip-title="Similarity Threshold" data-tip="How closely a passage must match the question before it is used.&#10;Higher = only very close matches (fewer results, less noise). Lower = more results, more chance of something irrelevant.&#10;0.25 is a sensible default.">?</button></label>
               <input type="range" class="form-range" id="rag-threshold" min="0" max="1" step="0.05" value="0.25">
               <span class="range-value" id="rag-threshold-value">0.25</span>
             </div>
@@ -1175,12 +1175,12 @@
 
           <!-- Search Preview -->
           <div class="config-section">
-            <h3>Search Preview</h3>
+            <h3>Search Preview<button type="button" class="help-dot" aria-label="Help" data-tip-title="Search Preview" data-tip="Try a question here to see which passages Song would actually pull from your documents — before you ask the AI anything.&#10;Useful for telling whether your documents indexed properly.">?</button></h3>
             <p class="description">Test how documents respond to queries.</p>
 
             <div class="input-with-button">
               <input type="text" class="form-input" id="library-search-query" placeholder="Enter a test query...">
-              <button class="btn" id="btn-library-search">Search</button>
+              <button class="btn" id="btn-library-search" data-tip="Search your documents with the text above.">Search</button>
             </div>
 
             <div class="mt-3" id="library-search-results" style="display: none;">
@@ -1210,6 +1210,7 @@
 	            <button class="btn btn-primary" id="btn-add-mcp-server">Add Server</button>
 	          </div>
 	          <p class="sidebar-note">Connect stdio or SSE MCP servers to expose managed tools.</p>
+	          <div class="sidebar-note" style="margin-top:6px;">An MCP server is a small helper program that offers tools. Song starts it and passes its tools to the AI.</div>
         </div>
 
         <!-- Main: Server Details -->
@@ -1233,13 +1234,13 @@
             </div>
 
             <div class="form-group">
-              <label class="form-label" for="mcp-server-id">ID</label>
+              <label class="form-label" for="mcp-server-id">ID<button type="button" class="help-dot" aria-label="Help" data-tip-title="ID" data-tip="A short nickname for this server. Song puts it in front of every tool the server offers, like mcp_filesystem_read_file, so the AI can tell servers apart.&#10;Letters, digits and dashes — no spaces.">?</button></label>
               <input type="text" class="form-input" id="mcp-server-id" placeholder="unique-server-id">
               <div class="form-hint">Unique identifier used in tool names (e.g., mcp_<id>_<tool>)</div>
             </div>
 
             <div class="form-group">
-              <label class="form-label">Transport</label>
+              <label class="form-label">Transport<button type="button" class="help-dot" aria-label="Help" data-tip-title="Transport" data-tip="How Song talks to the server.&#10;stdio = Song starts the program itself and talks to it directly. Pick this for local servers you install with npx or uvx.&#10;SSE = the server is already running somewhere and you give Song its address.">?</button></label>
               <div class="btn-group" style="gap: 8px;">
                 <button class="btn" id="mcp-transport-stdio" data-transport="stdio">stdio</button>
                 <button class="btn" id="mcp-transport-sse" data-transport="sse">SSE</button>
@@ -1249,18 +1250,18 @@
             <!-- stdio fields -->
             <div id="mcp-stdio-fields" style="display: none;">
               <div class="form-group">
-                <label class="form-label" for="mcp-command">Command</label>
+                <label class="form-label" for="mcp-command">Command<button type="button" class="help-dot" aria-label="Help" data-tip-title="Command" data-tip="The program Song runs to start this server.&#10;Often npx or uvx, or the full path to an executable.&#10;Song needs to be able to find it on your PATH.">?</button></label>
                 <input type="text" class="form-input" id="mcp-command" placeholder="npx, uvx, or full path">
               </div>
 
               <div class="form-group">
-                <label class="form-label" for="mcp-args">Arguments</label>
+                <label class="form-label" for="mcp-args">Arguments<button type="button" class="help-dot" aria-label="Help" data-tip-title="Arguments" data-tip="What is passed to the command above, separated by spaces.&#10;For example: -y @modelcontextprotocol/server-filesystem /home/you/Documents">?</button></label>
                 <input type="text" class="form-input" id="mcp-args" placeholder="-y @modelcontextprotocol/server-filesystem /path/to/dir">
                 <div class="form-hint">Space-separated arguments</div>
               </div>
 
               <div class="form-group">
-                <label class="form-label" for="mcp-env">Environment Variables (optional)</label>
+                <label class="form-label" for="mcp-env">Environment Variables (optional)<button type="button" class="help-dot" aria-label="Help" data-tip-title="Environment Variables" data-tip="Extra settings passed to the server, one KEY=value per line.&#10;Many servers need one here — an API key, a folder path, a token.&#10;Leave empty if the server's instructions do not mention any.">?</button></label>
                 <textarea class="form-textarea" id="mcp-env" rows="2" placeholder="KEY=value&#10;ANOTHER_KEY=value"></textarea>
                 <div class="form-hint">One KEY=value per line</div>
               </div>
@@ -1269,11 +1270,11 @@
             <!-- SSE fields -->
             <div id="mcp-sse-fields" style="display: none;">
               <div class="form-group">
-                <label class="form-label" for="mcp-url">URL</label>
+                <label class="form-label" for="mcp-url">URL<button type="button" class="help-dot" aria-label="Help" data-tip-title="URL" data-tip="The web address of a server that is already running — for example one you started yourself, or one on your network.">?</button></label>
                 <input type="text" class="form-input" id="mcp-url" placeholder="http://localhost:3000/sse">
               </div>
               <div class="form-group">
-                <label class="form-label" for="mcp-token">Bearer Token (optional)</label>
+                <label class="form-label" for="mcp-token">Bearer Token (optional)<button type="button" class="help-dot" aria-label="Help" data-tip-title="Bearer Token" data-tip="A password the server asks for. Song sends it with every request.&#10;Only fill this in if the server's own instructions give you one.">?</button></label>
                 <input type="password" class="form-input" id="mcp-token" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...">
                 <div class="form-hint">Optional authentication token for SSE endpoints</div>
               </div>
@@ -1282,14 +1283,14 @@
             <div class="form-group">
               <label class="form-checkbox">
                 <input type="checkbox" id="mcp-auto-connect" checked>
-                <span class="form-checkbox-label">Auto-connect on startup</span>
+                <span class="form-checkbox-label">Auto-connect on startup<button type="button" class="help-dot" aria-label="Help" data-tip-title="Auto-connect on startup" data-tip="Connect as soon as Song opens, so the AI can use these tools straight away.&#10;Turn it off if the program is not always running — you can still connect it by hand.">?</button></span>
               </label>
             </div>
 
             <div class="form-group">
               <label class="form-checkbox">
                 <input type="checkbox" id="mcp-enabled" checked>
-                <span class="form-checkbox-label">Enabled</span>
+                <span class="form-checkbox-label">Enabled<button type="button" class="help-dot" aria-label="Help" data-tip-title="Enabled" data-tip="Untick to switch this entry off without deleting it. Song keeps the settings but stops using it.">?</button></span>
               </label>
             </div>
 
@@ -1351,31 +1352,31 @@
             </div>
 
             <div class="form-group">
-              <label class="form-label" for="jsonrpc-endpoint-id">ID</label>
+              <label class="form-label" for="jsonrpc-endpoint-id">ID<button type="button" class="help-dot" aria-label="Help" data-tip-title="ID" data-tip="A short nickname for this program. Song puts it in front of every method it offers, like jsonrpc_blender_execute, so the AI can tell programs apart.&#10;Letters, digits and dashes — no spaces.">?</button></label>
               <input type="text" class="form-input" id="jsonrpc-endpoint-id" placeholder="unique-endpoint-id">
               <div class="form-hint">Unique identifier used in tool names (e.g., jsonrpc_&lt;id&gt;_&lt;method&gt;)</div>
             </div>
 
             <div class="form-group">
-              <label class="form-label" for="jsonrpc-endpoint-url">URL</label>
+              <label class="form-label" for="jsonrpc-endpoint-url">URL<button type="button" class="help-dot" aria-label="Help" data-tip-title="URL" data-tip="The address the program is listening on.&#10;This is usually filled in for you when you install a tool from the tools folder.">?</button></label>
               <input type="text" class="form-input" id="jsonrpc-endpoint-url" placeholder="http://127.0.0.1:7623">
               <div class="form-hint">HTTP endpoint for JSON-RPC 2.0 POST requests</div>
             </div>
 
             <div class="form-group">
-              <label class="form-label" for="jsonrpc-endpoint-token">Bearer Token (optional)</label>
+              <label class="form-label" for="jsonrpc-endpoint-token">Bearer Token (optional)<button type="button" class="help-dot" aria-label="Help" data-tip-title="Bearer Token" data-tip="A password the program asks for. Song sends it with every request.&#10;Only fill this in if the program's instructions give you one.">?</button></label>
               <input type="password" class="form-input" id="jsonrpc-endpoint-token" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...">
               <div class="form-hint">Sent as Authorization: Bearer &lt;token&gt;</div>
             </div>
 
             <div class="form-group">
-              <label class="form-label" for="jsonrpc-endpoint-headers">Custom Headers (optional)</label>
+              <label class="form-label" for="jsonrpc-endpoint-headers">Custom Headers (optional)<button type="button" class="help-dot" aria-label="Help" data-tip-title="Custom Headers" data-tip="Extra information sent with every request, one Name=value per line.&#10;Rarely needed — only if the program's own documentation asks for a specific header.">?</button></label>
               <textarea class="form-textarea" id="jsonrpc-endpoint-headers" rows="2" placeholder="X-Custom-Header=value&#10;Another-Header=value"></textarea>
               <div class="form-hint">One KEY=value per line</div>
             </div>
 
             <div class="form-group">
-              <label class="form-label" for="jsonrpc-endpoint-methods">Methods (optional)</label>
+              <label class="form-label" for="jsonrpc-endpoint-methods">Methods (optional)<button type="button" class="help-dot" aria-label="Help" data-tip-title="Methods" data-tip="A list of what the program can do, in JSON.&#10;Song normally asks the program for this itself (rpc.discover), so you can leave this empty.&#10;Fill it in only if the program cannot answer that question — then Song needs to be told the method names and their arguments.">?</button></label>
               <textarea class="form-textarea" id="jsonrpc-endpoint-methods" rows="4" placeholder='[&#10;  {"name": "getStatus", "description": "Get current status", "schema": {"type":"object","properties":{}}}&#10;]'></textarea>
               <div class="form-hint">JSON array of method definitions. Used when rpc.discover is unavailable.</div>
             </div>
@@ -1383,14 +1384,14 @@
             <div class="form-group">
               <label class="form-checkbox">
                 <input type="checkbox" id="jsonrpc-auto-connect" checked>
-                <span class="form-checkbox-label">Auto-connect on startup</span>
+                <span class="form-checkbox-label">Auto-connect on startup<button type="button" class="help-dot" aria-label="Help" data-tip-title="Auto-connect on startup" data-tip="Connect as soon as Song opens, so the AI can use these tools straight away.&#10;Turn it off if the program is not always running — you can still connect it by hand.">?</button></span>
               </label>
             </div>
 
             <div class="form-group">
               <label class="form-checkbox">
                 <input type="checkbox" id="jsonrpc-enabled" checked>
-                <span class="form-checkbox-label">Enabled</span>
+                <span class="form-checkbox-label">Enabled<button type="button" class="help-dot" aria-label="Help" data-tip-title="Enabled" data-tip="Untick to switch this entry off without deleting it. Song keeps the settings but stops using it.">?</button></span>
               </label>
             </div>
 
@@ -1436,7 +1437,7 @@
         <!-- Main: Session Details -->
         <div class="main-content">
           <div class="config-section">
-            <h3>Session Details</h3>
+            <h3>Session Details<button type="button" class="help-dot" aria-label="Help" data-tip-title="Sessions" data-tip="A session is a saved conversation.&#10;Export one to a file to keep a copy or move it to another computer; import one to bring it back.">?</button></h3>
             <p class="description" id="session-detail-placeholder">Select a session to view details.</p>
 
             <div id="session-detail-panel" style="display: none;">

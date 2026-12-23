@@ -7,6 +7,24 @@
 // External Tools Tab
 // ============================================================
 
+/**
+ * Build a field label with a "?" help dot. The dot carries a data-tip that
+ * core/tooltip.js renders on hover or keyboard focus.
+ * @param {string} text - Label text.
+ * @param {string} tip - Explanation (newlines become separate lines).
+ * @returns {HTMLElement}
+ */
+function toolLabel(text, tip) {
+  const label = createElement('label', { className: 'form-label' }, text);
+  label.appendChild(createElement('button', {
+    type: 'button',
+    className: 'help-dot',
+    'aria-label': 'Help',
+    dataset: { tip }
+  }, '?'));
+  return label;
+}
+
 async function initExternalToolsTab() {
   await loadExternalTools();
 
@@ -114,7 +132,7 @@ function renderToolDetail() {
 
     createElement('div', { className: 'field-grid' }, [
       createElement('div', { className: 'form-group' }, [
-        createElement('label', { className: 'form-label' }, 'Tool ID'),
+        toolLabel('Tool ID', 'The tool\'s name inside Song. It is set by the tool package and does not change.'),
         createElement('input', {
           className: 'form-input',
           value: tool.toolId,
@@ -123,7 +141,7 @@ function renderToolDetail() {
       ]),
 
       createElement('div', { className: 'form-group' }, [
-        createElement('label', { className: 'form-label' }, 'Port'),
+        toolLabel('Port', 'The local network port the tool listens on for commands.\nSong picks a free one when you install it — you only need to change this if another program is already using it.'),
         createElement('input', {
           className: 'form-input',
           id: 'tool-port',
@@ -132,12 +150,12 @@ function renderToolDetail() {
       ]),
 
       createElement('div', { className: 'form-group' }, [
-        createElement('label', { className: 'form-label' }, 'Status'),
+        toolLabel('Status', 'Whether the tool is running right now.\nRunning = the AI can use it. Stopped = it is installed but not started.'),
         statusSelect
       ]),
 
       createElement('div', { className: 'form-group full-span' }, [
-        createElement('label', { className: 'form-label' }, 'Launch Command'),
+        toolLabel('Launch Command', 'The command Song runs to start this tool. It comes from the tool package — you rarely need to touch it.'),
         createElement('input', {
           className: 'form-input',
           id: 'tool-launch-command',
@@ -146,7 +164,7 @@ function renderToolDetail() {
       ]),
 
       createElement('div', { className: 'form-group full-span' }, [
-        createElement('label', { className: 'form-label' }, 'Working Directory'),
+        toolLabel('Working Directory', 'The folder the tool runs from. It comes from the tool package.'),
         createElement('input', {
           className: 'form-input',
           id: 'tool-working-dir',
@@ -155,7 +173,7 @@ function renderToolDetail() {
       ]),
 
       createElement('div', { className: 'form-group full-span' }, [
-        createElement('label', { className: 'form-label' }, 'UI URL'),
+        toolLabel('UI URL', 'If the tool has its own web interface, this is the address Song shows in the tool panel.\nLeave it empty for tools that open their own window.'),
         createElement('input', {
           className: 'form-input',
           id: 'tool-ui-url',
@@ -193,15 +211,19 @@ function renderToolDetail() {
       }, 'Save Changes'),
       createElement('button', {
         className: 'btn',
-        onclick: () => launchTool(tool.toolId)
+        onclick: () => launchTool(tool.toolId),
+        dataset: { tip: 'Start the tool now. It must be running before the AI can use it.' }
       }, 'Launch'),
       createElement('button', {
         className: 'btn',
-        onclick: () => stopTool(tool.toolId)
+        onclick: () => stopTool(tool.toolId),
+        dataset: { tip: 'Stop the tool. It stays installed — you can start it again any time.' }
       }, 'Stop'),
+
       createElement('button', {
         className: 'btn btn-danger',
-        onclick: () => removeTool(tool.toolId)
+        onclick: () => removeTool(tool.toolId),
+        dataset: { tip: 'Uninstall the tool and delete its files. You can always install it again from the tools folder.' }
       }, 'Remove')
     ])
   ]));
@@ -236,7 +258,7 @@ function showAddToolPanel() {
     ),
 
     createElement('div', { className: 'form-group' }, [
-      createElement('label', { className: 'form-label' }, 'Tool Package (.songtool)'),
+      toolLabel('Tool Package (.songtool)', 'The file you downloaded from the tools folder. This is the normal way to add a tool.'),
       createElement('div', { className: 'input-with-button' }, [
         createElement('input', {
           className: 'form-input',
@@ -252,7 +274,7 @@ function showAddToolPanel() {
     ]),
 
     createElement('div', { className: 'form-group' }, [
-      createElement('label', { className: 'form-label' }, 'Tool Directory'),
+      toolLabel('Tool Directory', 'For developers: install straight from a folder containing a bridge_context.json file, instead of a packaged .songtool file.'),
       createElement('div', { className: 'input-with-button' }, [
         createElement('input', {
           className: 'form-input',

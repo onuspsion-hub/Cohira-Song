@@ -98,7 +98,10 @@ function renderInternalTools() {
       const info = createElement('div', { className: 'tool-card-info' }, [
         createElement('div', { className: 'tool-card-name' }, [
           tool.name,
-          tool.important ? createElement('span', { className: 'important-badge' }, 'Important') : null
+          tool.important ? createElement('span', {
+            className: 'important-badge',
+            dataset: { tip: 'Song recommends keeping this one on — most conversations need it.' }
+          }, 'Important') : null
         ]),
         createElement('div', { className: 'tool-card-description' }, tool.description)
       ]);

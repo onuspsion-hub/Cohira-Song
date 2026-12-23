@@ -68,11 +68,11 @@ function renderLibraryDocumentList() {
         <div class="list-item-title" title="${escapeHtml(doc.name)}">${escapeHtml(doc.name)}</div>
         <div class="list-item-subtitle">${doc.chunks} chunks · ${dateStr}</div>
       </div>
-      <label class="inline-toggle">
+      <label class="inline-toggle" data-tip="On = the AI may use this document when answering. Off = Song keeps it but ignores it.">
         <input type="checkbox" ${doc.enabled ? 'checked' : ''} data-source="${doc.source}" class="library-doc-toggle">
         <span>${doc.enabled ? 'On' : 'Off'}</span>
       </label>
-      <button class="btn btn-small" data-source="${escapeHtml(doc.source)}" data-name="${escapeHtml(doc.name)}" title="Remove document">Remove</button>
+      <button class="btn btn-small" data-source="${escapeHtml(doc.source)}" data-name="${escapeHtml(doc.name)}" data-tip="Remove this document from the workspace. The original file on your computer is not touched.">Remove</button>
     `;
 
     // Toggle enable/disable
