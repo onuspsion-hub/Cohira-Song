@@ -14,6 +14,9 @@ function init() {
   if (localStorage.getItem('sidebarSide') === 'right') {
     document.body.classList.add('sidebar-right');
   }
+  // Shared hover tooltips (data-tip). Delegated, so it covers elements that
+  // are created later by JS.
+  if (typeof setupTooltips === 'function') setupTooltips();
   setupEventListeners();
   setupModelSelectors();
   setupIpcListeners();

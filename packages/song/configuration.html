@@ -621,21 +621,21 @@
 	  <div class="config-tabs">
 	    <div class="config-tab-group">
 	      <div class="config-tab-group-label">Setup</div>
-	      <button class="config-tab active" data-tab="models">Models</button>
-	      <button class="config-tab" data-tab="embedders">Embedders</button>
-	      <button class="config-tab" data-tab="theme">Theme</button>
+	      <button class="config-tab active" data-tab="models" data-tip="Choose who answers you: a provider and a model, plus how it behaves." data-tip-pos="right">Models</button>
+	      <button class="config-tab" data-tab="embedders" data-tip="How Song turns your documents into searchable text, so it can quote them back." data-tip-pos="right">Embedders</button>
+	      <button class="config-tab" data-tab="theme" data-tip="Light or dark, and the colours Song uses." data-tip-pos="right">Theme</button>
 	    </div>
 	    <div class="config-tab-group">
 	      <div class="config-tab-group-label">Knowledge</div>
-	      <button class="config-tab" data-tab="library">Library</button>
-	      <button class="config-tab" data-tab="sessions">Sessions</button>
+	      <button class="config-tab" data-tab="library" data-tip="Documents the AI can read and answer from. Upload files here." data-tip-pos="right">Library</button>
+	      <button class="config-tab" data-tab="sessions" data-tip="Your saved conversations. Export one to a file, or import one back." data-tip-pos="right">Sessions</button>
 	    </div>
 	    <div class="config-tab-group">
 	      <div class="config-tab-group-label">Tools</div>
-	      <button class="config-tab" data-tab="external-tools">External Tools</button>
-	      <button class="config-tab" data-tab="internal-tools">Internal Tools</button>
-	      <button class="config-tab" data-tab="mcp">MCP Servers</button>
-	      <button class="config-tab" data-tab="jsonrpc">JSON-RPC</button>
+	      <button class="config-tab" data-tab="external-tools" data-tip="Programs Song can drive — Blender, ComfyUI, and so on. Install and manage them here." data-tip-pos="right">External Tools</button>
+	      <button class="config-tab" data-tab="internal-tools" data-tip="The built-in abilities: read files, run commands, search the web. Turn off any you don't want." data-tip-pos="right">Internal Tools</button>
+	      <button class="config-tab" data-tab="mcp" data-tip="Connect MCP servers to give the AI more tools from other programs." data-tip-pos="right">MCP Servers</button>
+	      <button class="config-tab" data-tab="jsonrpc" data-tip="Connect a program that speaks JSON-RPC. Usually set up for you when you install a tool." data-tip-pos="right">JSON-RPC</button>
 	    </div>
 	  </div>
 
@@ -660,13 +660,13 @@
               </div>
             </div>
             <div class="workspace-picker-row">
-              <label class="form-label" for="workspace-select">Workspace</label>
+              <label class="form-label" for="workspace-select">Workspace<button type="button" class="help-dot" aria-label="Help" data-tip-title="Workspace" data-tip="A workspace is one separate setup: its own conversation, model, documents and folder.&#10;Settings on this tab apply to whichever workspace is selected here.">?</button></label>
               <div class="input-with-button">
                 <select class="form-select" id="workspace-select">
                   <option value="">Select a workspace...</option>
                 </select>
-                <button class="btn btn-small" id="btn-create-workspace" title="Create workspace">+</button>
-                <button class="btn btn-small" id="btn-delete-workspace" title="Delete selected workspace">−</button>
+                <button class="btn btn-small" id="btn-create-workspace" data-tip="Create a new workspace (a separate conversation with its own settings).">+</button>
+                <button class="btn btn-small" id="btn-delete-workspace" data-tip="Delete the selected workspace, including its conversation and documents.">−</button>
               </div>
             </div>
             <div class="model-summary-grid">
@@ -722,14 +722,14 @@
                   <option value="">Select a model...</option>
                 </select>
               </div>
-              <button class="btn" id="btn-refresh-models" title="Refresh models">Refresh</button>
+              <button class="btn" id="btn-refresh-models" data-tip="Ask the provider for its model list again.">Refresh</button>
             </div>
 
             <div class="model-discovery-panel" id="cohira-local-settings" style="display: none;">
-              <label class="form-label" for="local-model-discovery-root">Local Model Directory</label>
+              <label class="form-label" for="local-model-discovery-root">Local Model Directory<button type="button" class="help-dot" aria-label="Help" data-tip-title="Local Model Directory" data-tip="The folder Song scans for models you already have on this computer.&#10;It looks for GGUF, MLX, safetensors and Transformers folders.&#10;Leave it empty to use the default cache folder (~/.cache).">?</button></label>
               <div class="input-with-button">
                 <input type="text" class="form-input" id="local-model-discovery-root" placeholder="~/.cache">
-                <button class="btn" id="btn-browse-local-model-root" title="Choose local model directory">Browse...</button>
+                <button class="btn" id="btn-browse-local-model-root" data-tip="Pick the folder where your local models live.">Browse...</button>
               </div>
               <div class="form-hint">Cohira Local scans this folder for GGUF, MLX, safetensors, and Transformers model directories.</div>
 
@@ -742,7 +742,7 @@
                 </div>
                 <div class="input-with-button">
                   <input type="text" class="form-input" id="huggingface-model-search" placeholder="Search Hugging Face, e.g. Qwen3 MLX">
-                  <button class="btn" id="btn-search-huggingface-models" title="Search Hugging Face models">Search</button>
+                  <button class="btn" id="btn-search-huggingface-models" data-tip="Search Hugging Face for models you can download and run locally.">Search</button>
                 </div>
                 <div class="model-download-results" id="huggingface-model-results">
                   <div class="model-download-empty">Search for a model to download from Hugging Face.</div>
@@ -763,7 +763,7 @@
             <summary>Advanced generation settings</summary>
             <div class="model-runtime-grid">
               <div class="form-group" id="openai-api-thinking-group" style="display: none;">
-                <label class="form-label" for="openai-api-thinking">Thinking / Reasoning Effort</label>
+                <label class="form-label" for="openai-api-thinking">Thinking / Reasoning Effort<button type="button" class="help-dot" aria-label="Help" data-tip-title="Thinking / Reasoning Effort" data-tip="How long the model works on an answer before replying.&#10;Default leaves it to the server. On/Off switch thinking on or off where the model supports it. Effort levels ask for more or less work.&#10;Not every server or model supports these — an unsupported choice may be ignored or refused.&#10;Saved per model.">?</button></label>
                 <select class="form-select" id="openai-api-thinking" disabled>
                   <option value="">Default</option>
                   <option value="template_on">On (template)</option>
@@ -778,41 +778,41 @@
                 <div class="form-hint">Saved per model. Support depends on the server and model.</div>
               </div>
               <div class="form-group">
-                <label class="form-label" for="temperature">Temperature: <span id="temp-value">0.7</span></label>
+                <label class="form-label" for="temperature">Temperature: <span id="temp-value">0.7</span><button type="button" class="help-dot" aria-label="Help" data-tip-title="Temperature" data-tip="How adventurous the model is.&#10;Low (0.2) = the same careful answer every time — good for code and facts.&#10;High (1.0+) = more varied and creative — good for brainstorming.&#10;0.7 is a sensible default. Leave it alone if you're not sure.">?</button></label>
                 <input type="range" class="form-range" id="temperature" min="0" max="2" step="0.1" value="0.7">
                 <div class="form-hint">Lower = more focused, higher = more creative</div>
               </div>
 
               <div class="form-group">
-                <label class="form-label" for="top-p">Top P: <span id="top-p-value">0.9</span></label>
+                <label class="form-label" for="top-p">Top P: <span id="top-p-value">0.9</span><button type="button" class="help-dot" aria-label="Help" data-tip-title="Top P" data-tip="How much of the model's word list it is allowed to pick from.&#10;0.9 keeps the likely words and drops the very unlikely ones.&#10;Most people never need to change this. Lower = safer and more predictable.">?</button></label>
                 <input type="range" class="form-range" id="top-p" min="0" max="1" step="0.05" value="0.9">
                 <div class="form-hint">Nucleus sampling threshold</div>
               </div>
 
               <div class="form-group">
-                <label class="form-label" for="max-tokens">Response Tokens</label>
+                <label class="form-label" for="max-tokens">Response Tokens<button type="button" class="help-dot" aria-label="Help" data-tip-title="Response Tokens" data-tip="The longest answer the model may write, in tokens (roughly 3/4 of a word each).&#10;4096 is about 3000 words. If answers get cut off mid-sentence, raise it.">?</button></label>
                 <input type="number" class="form-input" id="max-tokens" value="4096" min="1">
               </div>
 
               <div class="form-group">
-                <label class="form-label" for="context-window">Context Window</label>
+                <label class="form-label" for="context-window">Context Window<button type="button" class="help-dot" aria-label="Help" data-tip-title="Context Window" data-tip="How much the model can hold in mind at once: the system prompt, your documents, the conversation so far, and its own reply.&#10;Bigger = it remembers more of a long chat. It also uses more memory.&#10;Older models cap this; setting it above the model's limit is ignored.">?</button></label>
                 <input type="number" class="form-input" id="context-window" value="4096" min="1">
               </div>
 
               <div class="form-group">
-                <label class="form-label" for="top-k">Top K</label>
+                <label class="form-label" for="top-k">Top K<button type="button" class="help-dot" aria-label="Help" data-tip-title="Top K" data-tip="How many candidate words the model considers at each step.&#10;A lower number is more focused; a higher number is more varied.&#10;Only Ollama, Anthropic and OpenRouter honour this setting.">?</button></label>
                 <input type="number" class="form-input" id="top-k" value="40" min="1" max="100">
                 <div class="form-hint">Only Ollama, Anthropic, and OpenRouter</div>
               </div>
 
               <div class="form-group">
-                <label class="form-label" for="frequency-penalty">Frequency Penalty: <span id="frequency-penalty-value">0</span></label>
+                <label class="form-label" for="frequency-penalty">Frequency Penalty: <span id="frequency-penalty-value">0</span><button type="button" class="help-dot" aria-label="Help" data-tip-title="Frequency Penalty" data-tip="Discourages the model from repeating the same words over and over.&#10;Higher = less repetition. 0 turns it off.&#10;Negative numbers do the opposite and encourage repetition — rarely useful.">?</button></label>
                 <input type="range" class="form-range" id="frequency-penalty" min="-2" max="2" step="0.1" value="0">
                 <div class="form-hint">Higher means less repetition</div>
               </div>
 
               <div class="form-group">
-                <label class="form-label" for="presence-penalty">Presence Penalty: <span id="presence-penalty-value">0</span></label>
+                <label class="form-label" for="presence-penalty">Presence Penalty: <span id="presence-penalty-value">0</span><button type="button" class="help-dot" aria-label="Help" data-tip-title="Presence Penalty" data-tip="Nudges the model toward new topics instead of dwelling on one.&#10;Higher = more variety in subject matter. 0 turns it off.">?</button></label>
                 <input type="range" class="form-range" id="presence-penalty" min="-2" max="2" step="0.1" value="0">
                 <div class="form-hint">Higher means more topic diversity</div>
               </div>
@@ -822,7 +822,7 @@
           <details class="config-section" open>
             <summary>Workspace behavior</summary>
             <div class="form-group">
-              <label class="form-label" for="chat-mode">Chat Mode</label>
+              <label class="form-label" for="chat-mode">Chat Mode<button type="button" class="help-dot" aria-label="Help" data-tip-title="Chat Mode" data-tip="Chat = the AI only talks to you.&#10;Agent = the AI may also use its tools: read and write files, run commands, look things up.&#10;Use Agent when you want it to actually do something.">?</button></label>
               <select class="form-select" id="chat-mode">
                 <option value="chat">Chat - Simple conversational mode</option>
                 <option value="agent">Agent - Can use tools and execute commands</option>
@@ -830,7 +830,7 @@
             </div>
 
             <div class="form-group">
-              <label class="form-label" for="system-prompt">System Prompt</label>
+              <label class="form-label" for="system-prompt">System Prompt<button type="button" class="help-dot" aria-label="Help" data-tip-title="System Prompt" data-tip="Standing instructions the AI reads before every message in this workspace — its role, rules and tone.&#10;Song has a good default, so you only need this for something specific, like 'always answer as a Python expert'.&#10;Tick the box below to replace the default with what you write here.">?</button></label>
               <textarea class="form-textarea" id="system-prompt" rows="4" placeholder="Enter custom system prompt..."></textarea>
               <label class="form-checkbox mt-2">
                 <input type="checkbox" id="override-system-prompt">
@@ -839,7 +839,7 @@
             </div>
 
             <div class="form-group">
-              <label class="form-label" for="working-dir">Working Directory</label>
+              <label class="form-label" for="working-dir">Working Directory<button type="button" class="help-dot" aria-label="Help" data-tip-title="Working Directory" data-tip="The folder Song starts in when it runs commands and reads or writes files for this workspace.&#10;Leave it empty to use your home folder.&#10;Point it at a project folder to keep the AI's file work contained.">?</button></label>
               <div class="input-with-button">
                 <input type="text" class="form-input" id="working-dir" placeholder="/path/to/workspace">
                 <button class="btn" id="btn-browse-dir">Browse...</button>
@@ -847,7 +847,7 @@
             </div>
 
             <div class="form-group">
-              <label class="form-label" for="history-fraction">Working Context Window: <span id="history-fraction-value">50</span>%</label>
+              <label class="form-label" for="history-fraction">Working Context Window: <span id="history-fraction-value">50</span>%<button type="button" class="help-dot" aria-label="Help" data-tip-title="Working Context Window" data-tip="How much of the context window is kept as live conversation before older turns get summarised.&#10;50% keeps half for chat and leaves the rest for the system prompt, tool output and the reply.&#10;Raise it for long conversations; lower it if you use big documents or lots of tool output.">?</button></label>
               <input type="range" class="form-range" id="history-fraction" min="1" max="100" step="1" value="50">
               <div class="form-hint">Percentage of the context window (num_ctx) kept as active conversation before older turns are summarized. Reserve the rest for the system prompt, tool output, and responses.</div>
             </div>
@@ -909,14 +909,14 @@
         <div class="sidebar">
           <div class="section-header">
             <h3>Installed Tools</h3>
-            <button class="btn btn-small" id="btn-refresh-tools" title="Refresh tool list">↻</button>
+            <button class="btn btn-small" id="btn-refresh-tools" data-tip="Reload the list of installed tools.">↻</button>
           </div>
 	          <div class="list-container" id="external-tool-list">
 	            <div class="loading">Loading tools...</div>
 	          </div>
 	          <div class="sidebar-actions">
 	            <button class="btn btn-primary" id="btn-add-tool">Add Tool</button>
-	            <button class="btn" id="btn-browse-tools" title="Open the Song tools folder on GitHub in your browser">Get Tools</button>
+	            <button class="btn" id="btn-browse-tools" data-tip="Open the Song tools folder on GitHub in your browser, so you can download the tools you want.">Get Tools</button>
 	            <button class="btn btn-danger" id="btn-clear-all-tools">Clear All</button>
 	          </div>
 	          <p class="sidebar-note">Song starts with no tools installed. Download the .songtool files you want from the tools folder, then add them here.</p>
@@ -1130,7 +1130,7 @@
         <div class="sidebar">
           <div class="section-header">
             <h3>Documents</h3>
-            <button class="btn btn-small" id="btn-refresh-library" title="Refresh document list">↻</button>
+            <button class="btn btn-small" id="btn-refresh-library" data-tip="Reload the document list.">↻</button>
           </div>
 	          <div class="list-container" id="library-doc-list">
 	            <div class="loading">Loading documents...</div>
@@ -1201,7 +1201,7 @@
         <div class="sidebar">
           <div class="section-header">
             <h3>MCP Servers</h3>
-            <button class="btn btn-small" id="btn-refresh-mcp" title="Refresh server list">↻</button>
+            <button class="btn btn-small" id="btn-refresh-mcp" data-tip="Reload the list of MCP servers.">↻</button>
           </div>
 	          <div class="list-container" id="mcp-server-list">
 	            <div class="loading">Loading MCP servers...</div>
@@ -1319,7 +1319,7 @@
         <div class="sidebar">
           <div class="section-header">
             <h3>JSON-RPC Endpoints</h3>
-            <button class="btn btn-small" id="btn-refresh-jsonrpc" title="Refresh endpoint list">↻</button>
+            <button class="btn btn-small" id="btn-refresh-jsonrpc" data-tip="Reload the list of JSON-RPC endpoints.">↻</button>
           </div>
 	          <div class="list-container" id="jsonrpc-endpoint-list">
 	            <div class="loading">Loading JSON-RPC endpoints...</div>
@@ -1420,7 +1420,7 @@
         <div class="sidebar">
           <div class="section-header">
             <h3>Sessions</h3>
-            <button class="btn btn-small" id="btn-refresh-sessions" title="Refresh session list">↻</button>
+            <button class="btn btn-small" id="btn-refresh-sessions" data-tip="Reload the list of saved sessions.">↻</button>
           </div>
 	          <div class="list-container" id="sessions-list">
 	            <div class="loading">Loading sessions...</div>
@@ -1479,6 +1479,7 @@
 
   <!-- Scripts -->
   <script src="src/renderer/core/theme.js"></script>
+  <script src="src/renderer/core/tooltip.js"></script>
   <script src="src/renderer/utils/config-utils.js"></script>
   <script src="src/renderer/config/state.js"></script>
   <script src="src/renderer/config/modelsTab.js"></script>

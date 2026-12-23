@@ -297,6 +297,36 @@ p {
   margin-top: 4px;
 }
 
+/* "?" help dot next to a field label. Hover or keyboard-focus it to read the
+   explanation; the tooltip itself is rendered by core/tooltip.js from the
+   element's data-tip text. */
+.help-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  padding: 0;
+  margin-left: 5px;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: help;
+  vertical-align: 1px;
+  user-select: none;
+}
+.help-dot:hover,
+.help-dot:focus-visible {
+  border-color: var(--accent);
+  color: var(--accent-dark);
+  outline: none;
+}
+
 /* Input with button */
 .input-with-button {
   display: flex;

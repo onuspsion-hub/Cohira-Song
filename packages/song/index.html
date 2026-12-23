@@ -1067,18 +1067,18 @@
 		         <img class="brand-icon" src="assets/cohira-icon.svg" alt="" aria-hidden="true">
 		         <div class="chat-title-stack">
 		           <h2>Song Chat</h2>
-		           <div class="status-pill">
+		           <div class="status-pill" data-tip="What Song is doing right now.&#10;Grey = ready. Green = a tool is running." data-tip-pos="bottom">
 		             <div class="status-indicator idle" id="statusIndicator"></div>
 		             <span class="status-text" id="statusText">Ready</span>
 		           </div>
 		         </div>
 		       </div>
 		       <div class="chat-actions" aria-label="Chat actions">
-		         <button class="toggle-chat-btn" id="clearHistoryBtn" title="Clear conversation history" aria-label="Clear conversation history"><svg class="icon" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v5"/><path d="M14 11v5"/></svg></button>
-		         <button class="toggle-chat-btn" id="saveSessionBtn" title="Save session to file" aria-label="Save session to file"><svg class="icon" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg></button>
-		         <button class="toggle-chat-btn" id="loadSessionBtn" title="Load session" aria-label="Load session"><svg class="icon" viewBox="0 0 24 24"><path d="M4 5h16"/><path d="M4 12h16"/><path d="M4 19h16"/><path d="M8 5v14"/></svg></button>
-		         <button class="toggle-chat-btn" id="flipSideBtn" title="Move chat to other side" aria-label="Move chat to other side"><svg class="icon" viewBox="0 0 24 24"><path d="M7 7h10"/><path d="m14 4 3 3-3 3"/><path d="M17 17H7"/><path d="m10 14-3 3 3 3"/></svg></button>
-		         <button class="toggle-chat-btn" id="chatOnlyBtn" title="Chat-only sidebar mode" aria-label="Chat-only sidebar mode"><svg class="icon" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M9 5v14"/></svg></button>
+		         <button class="toggle-chat-btn" id="clearHistoryBtn" data-tip="Clear this conversation.&#10;The messages are deleted from this workspace — this cannot be undone." data-tip-pos="bottom" aria-label="Clear conversation history"><svg class="icon" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v5"/><path d="M14 11v5"/></svg></button>
+		         <button class="toggle-chat-btn" id="saveSessionBtn" data-tip="Save this conversation to a file you can keep or share." data-tip-pos="bottom" aria-label="Save session to file"><svg class="icon" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg></button>
+		         <button class="toggle-chat-btn" id="loadSessionBtn" data-tip="Open a conversation you saved earlier." data-tip-pos="bottom" aria-label="Load session"><svg class="icon" viewBox="0 0 24 24"><path d="M4 5h16"/><path d="M4 12h16"/><path d="M4 19h16"/><path d="M8 5v14"/></svg></button>
+		         <button class="toggle-chat-btn" id="flipSideBtn" data-tip="Move the chat panel to the other side of the window." data-tip-pos="bottom" aria-label="Move chat to other side"><svg class="icon" viewBox="0 0 24 24"><path d="M7 7h10"/><path d="m14 4 3 3-3 3"/><path d="M17 17H7"/><path d="m10 14-3 3 3 3"/></svg></button>
+		         <button class="toggle-chat-btn" id="chatOnlyBtn" data-tip="Hide the tool panel and show only the chat, full width." data-tip-pos="bottom" aria-label="Chat-only sidebar mode"><svg class="icon" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M9 5v14"/></svg></button>
 		       </div>
 		     </div>
 
@@ -1110,13 +1110,13 @@
             placeholder="Message Song…"
             rows="1"
           ></textarea>
-          <button class="upload-btn" id="attachImageBtn" title="Attach or drop an image" aria-label="Attach or drop an image"><svg class="icon" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg></button>
-          <button class="upload-btn" id="uploadBtn" title="Open a document or drop files into CodeView" aria-label="Open a document or drop files into CodeView"><svg class="icon" viewBox="0 0 24 24"><path d="M16 6V4H8v2"/><rect x="6" y="6" width="12" height="15" rx="2"/><path d="M9 11h6"/></svg></button>
-          <button class="send-btn" id="sendBtn" title="Send (Enter)" aria-label="Send"><svg class="icon" viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg></button>
+          <button class="upload-btn" id="attachImageBtn" data-tip="Attach an image to your next message.&#10;You can also drag an image onto this button." aria-label="Attach or drop an image"><svg class="icon" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg></button>
+          <button class="upload-btn" id="uploadBtn" data-tip="Open a text or code file in the editor, or drop files onto this button.&#10;The file name and size are put in the chat box for you to send." aria-label="Open a document or drop files into CodeView"><svg class="icon" viewBox="0 0 24 24"><path d="M16 6V4H8v2"/><rect x="6" y="6" width="12" height="15" rx="2"/><path d="M9 11h6"/></svg></button>
+          <button class="send-btn" id="sendBtn" data-tip="Send your message (Enter).&#10;While Song is answering this button stops it instead." data-tip-pos="top" aria-label="Send"><svg class="icon" viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg></button>
         </div>
-        <div class="thinking-group" id="shell-thinking-group" hidden>
+        <div class="thinking-group" id="shell-thinking-group" data-tip="How hard the model should think before it answers.&#10;Default = the model decides. Off = faster, less accurate. On = slower, more careful." data-tip-pos="top" hidden>
           <label for="shell-thinking-selector">Thinking</label>
-          <select id="shell-thinking-selector" title="Thinking" aria-label="Thinking" disabled>
+          <select id="shell-thinking-selector" aria-label="Thinking" disabled>
             <option value="">Default</option>
           </select>
         </div>
@@ -1134,30 +1134,30 @@
     <!-- Tabbed sessions strip -->
     <div class="tab-strip" id="tab-strip" role="tablist" aria-label="Sessions">
       <div class="tab-strip-tabs" id="tab-strip-tabs"></div>
-      <button class="new-tab-btn" id="new-tab-btn" title="New session tab" aria-label="New session tab">+</button>
+      <button class="new-tab-btn" id="new-tab-btn" data-tip="Start a new session (a fresh conversation).&#10;Each session keeps its own model, documents and history." aria-label="New session tab">+</button>
     </div>
     <header>
       <div class="header-actions">
-        <button id="start-stop-btn" style="display:none;" title="Launch tool process">▶ Start</button>
+        <button id="start-stop-btn" style="display:none;" data-tip="Start or stop the selected tool.">▶ Start</button>
         <div class="header-model-selectors" aria-label="Model selection">
-          <div class="header-select-group">
+          <div class="header-select-group" data-tip="Who answers your messages: a cloud service, or a model on this computer.">
             <label for="shell-provider-selector">Provider</label>
-            <select id="shell-provider-selector" title="Provider">
+            <select id="shell-provider-selector">
               <option value="" disabled hidden>Provider</option>
             </select>
           </div>
-          <div class="header-select-group">
+          <div class="header-select-group" data-tip="Which model to use.&#10;Bigger models are smarter but slower. The list comes from the provider you picked.">
             <label for="shell-model-selector">Model</label>
-            <select id="shell-model-selector" title="Model" disabled>
+            <select id="shell-model-selector" disabled>
               <option value="">Model</option>
             </select>
           </div>
         </div>
 
-        <select id="tool-selector" title="Tool">
+        <select id="tool-selector" data-tip="A program Song can drive for you — Blender, ComfyUI, and so on.&#10;Pick one here to give the AI control of it. Add more under the gear icon → External Tools.">
           <option value="">No tool</option>
         </select>
-        <button id="tool-config-btn" title="Configuration" aria-label="Configuration">⚙</button>
+        <button id="tool-config-btn" data-tip="Configuration: providers, tools, documents, theme." aria-label="Configuration">⚙</button>
       </div>
     </header>
     
@@ -1167,7 +1167,7 @@
 		      <div class="placeholder" id="defaultPlaceholder">
 		        <img class="placeholder-brand" src="assets/cohira-song-icon.svg" alt="" aria-hidden="true">
 		        <h2>Universal Shell</h2>
-	        <p>Select a provider and model, then choose a tool or open configuration to register one.</p>
+	        <p>This is where a tool appears when you pick one above.<br>No tool yet? Click the gear icon → External Tools to add one.</p>
 	      </div>
 
       <!-- Anchor div for WebContentsView positioning (replaces deprecated <webview> tag).
@@ -1208,6 +1208,7 @@
   <script src="src/renderer/core/utils.js"></script>
   <script src="src/renderer/core/dom.js"></script>
   <script src="src/renderer/core/theme.js"></script>
+  <script src="src/renderer/core/tooltip.js"></script>
 
   <!-- Renderer UI -->
   <script src="src/renderer/ui/contextMenu.js"></script>

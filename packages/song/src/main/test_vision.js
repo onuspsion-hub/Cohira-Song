@@ -25,6 +25,7 @@ async function testThinkingSelector() {
   const group = { hidden: true };
   const select = {
     options: [],
+    dataset: {},
     set innerHTML(value) { this.options = []; },
     appendChild(option) { this.options.push(option); },
     setAttribute(name, value) { this[name] = value; }

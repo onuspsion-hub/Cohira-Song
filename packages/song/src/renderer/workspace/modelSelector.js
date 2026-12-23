@@ -326,7 +326,9 @@ async function refreshShellThinking(workspace, providerId, modelId) {
     addOption(saved, `${String(saved)} (unavailable)`);
   }
   select.value = savedValue;
-  select.title = providerId === 'localai'
+  // data-tip (not .title) so Song's own tooltip shows — the native title
+  // would appear a second later on top of it.
+  select.dataset.tip = providerId === 'localai'
     ? 'Choose a control supported by your server and model; unsupported options may be ignored or rejected'
     : unsupported ? 'This model reports no thinking support' : 'Ollama thinking: off may select the lowest level for models that cannot disable thinking';
   select.setAttribute('aria-label', providerId === 'localai' ? 'OpenAI API thinking' : 'Ollama thinking');

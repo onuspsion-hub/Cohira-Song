@@ -10,6 +10,10 @@
 document.addEventListener('DOMContentLoaded', init);
 
 async function init() {
+  // Shared hover tooltips (data-tip). Delegated, so it covers elements that
+  // are created later by JS.
+  if (typeof setupTooltips === 'function') setupTooltips();
+
   // Initialize theme
   await initTheme();
   

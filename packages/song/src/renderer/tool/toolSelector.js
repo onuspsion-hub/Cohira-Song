@@ -103,7 +103,7 @@ function updateStartStopButtons(tool, overrideStatus, isEmbedded = null) {
   startStopBtn.style.display = '';
   startStopBtn.classList.toggle('running', running);
   startStopBtn.textContent = running ? '■ Stop' : '▶ Start';
-  startStopBtn.title = running ? 'Stop tool process' : 'Launch tool process';
+  startStopBtn.dataset.tip = running ? 'Stop the running tool.' : 'Start the selected tool.';
   startStopBtn.disabled = (overrideStatus === 'launching') || (!overrideStatus && tool.status === 'launching');
 }
 
