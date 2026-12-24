@@ -8,6 +8,7 @@ let currentWorkspaceId = null;
 let pendingWorkspaceId = null; // Store workspace ID that arrives before loadWorkspaces completes
 let cohiraLocalModelCatalog = [];
 let modelPickerOpen = false;
+let modelPickerLoadToken = 0;
 const DEFAULT_LOCAL_MODEL_ROOT = '~/.cache/huggingface/hub';
 
 // Initial workspace ID will be received via IPC from main window
@@ -792,11 +793,15 @@ async function deleteWorkspace() {
 async function loadModelsForProvider(providerId, forceRefresh = false) {
   const select = document.getElementById('model-select');
   if (!select) return;
+  const token = ++modelPickerLoadToken;
+  const loadingWorkspaceId = currentWorkspaceId;
+  const isCurrent = () => token === modelPickerLoadToken && currentWorkspaceId === loadingWorkspaceId && document.getElementById('provider-select')?.value === providerId;
 
   if (providerId === 'cohira-local') {
     select.innerHTML = '<option value="">Scanning local models...</option>';
     try {
       const result = await window.songApi.listLocalModels({ roots: configuredLocalModelRoots() });
+      if (!isCurrent()) return;
       if (result && result.success === false) {
         const errorMsg = result.error?.message || 'Failed to scan local models';
         select.innerHTML = '<option value="">No models loaded</option>';
@@ -828,6 +833,7 @@ async function loadModelsForProvider(providerId, forceRefresh = false) {
         syncCohiraLocalModelOption();
       }
     } catch (err) {
+      if (!isCurrent()) return;
       console.error('[ModelConfig] Failed to scan local models:', err);
       select.innerHTML = '<option value="">No models loaded</option>';
       setModelPickerError(err.message || 'Failed to scan local models');
@@ -837,11 +843,18 @@ async function loadModelsForProvider(providerId, forceRefresh = false) {
 
   // Save the currently selected model before refreshing
   const previousSelection = select.value;
+  const preserveSelection = () => {
+    if (!previousSelection) return;
+    const option = document.createElement('option');
+    option.value = previousSelection; option.textContent = previousSelection;
+    select.appendChild(option); select.value = previousSelection;
+  };
 
   select.innerHTML = '<option value="">Loading...</option>';
 
   try {
     const result = await window.songApi.listModels(providerId);
+    if (!isCurrent()) return;
     
     // Check if the result indicates an error
     if (result && result.success === false) {
@@ -849,6 +862,7 @@ async function loadModelsForProvider(providerId, forceRefresh = false) {
       console.error('[ModelConfig] Failed to load models:', errorMsg);
       select.innerHTML = '<option value="">No models loaded</option>';
       setModelPickerError(`Could not load models from ${providerId}: ${errorMsg}`);
+      preserveSelection();
       renderModelCards(previousSelection);
       return;
     }
@@ -859,13 +873,13 @@ async function loadModelsForProvider(providerId, forceRefresh = false) {
       select.innerHTML = '<option value="">Select a model</option>';
       models.forEach(model => {
         const option = document.createElement('option');
-        option.value = model;
-        option.textContent = model;
+        option.value = typeof model === 'string' ? model : model.id || model.name;
+        option.textContent = typeof model === 'string' ? model : model.name || model.id;
         select.appendChild(option);
       });
       setModelPickerError('');
       // Restore the previous selection if it still exists in the new list
-      if (previousSelection && models.includes(previousSelection)) {
+      if (previousSelection && models.some(model => (typeof model === 'string' ? model : model.id || model.name) === previousSelection)) {
         select.value = previousSelection;
       }
       renderModelCards(select.value);
@@ -875,9 +889,11 @@ async function loadModelsForProvider(providerId, forceRefresh = false) {
       renderModelCards('');
     }
   } catch (err) {
+    if (!isCurrent()) return;
     console.error('[ModelConfig] Failed to load models:', err);
     select.innerHTML = '<option value="">No models loaded</option>';
     setModelPickerError(`Could not load models from ${providerId}: ${err.message || 'Failed to load models'}`);
+    preserveSelection();
     renderModelCards(previousSelection);
   }
 }

@@ -3,11 +3,12 @@
  * @description Routes tool calls to individual tool handlers (shell, read_file, write_file, etc.).
  */
 
-const { exec, execFile } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { logger } = require('../logger');
+const { waitForAbort } = require('../cancellation');
+const { runManagedCommand } = require('../processLifecycle');
 const workspaces = require('../workspaces');
 const codeview = require('../codeview');
 const mcpManager = require('../mcpManager');
@@ -39,14 +40,15 @@ const {
 
 async function executeTool(name, args, toolContext) {
   try {
+    toolContext?.signal?.throwIfAborted();
     // Handle MCP-prefixed tool calls
     if (name.startsWith('mcp_')) {
-      return await executeMcpTool(name, args);
+      return await waitForAbort(executeMcpTool(name, args, toolContext), toolContext?.signal);
     }
 
     // Handle JSON-RPC-prefixed tool calls
     if (name.startsWith('jsonrpc_')) {
-      return await executeJsonRpcTool(name, args);
+      return await waitForAbort(executeJsonRpcTool(name, args, toolContext), toolContext?.signal);
     }
 
     switch (name) {
@@ -91,6 +93,8 @@ async function executeTool(name, args, toolContext) {
       default:                      return `Error: Unknown tool "${name}"`;
     }
    } catch (err) {
+     toolContext?.signal?.throwIfAborted();
+     if (err.name === 'AbortError') throw err;
      logger.error({ err: err.message, tool: name }, '[ToolExecutor] Execution error');
      return `Error executing tool '${name}': ${err.message || String(err)}`;
    }
@@ -116,7 +120,7 @@ function toolCurrentTime() {
  * Execute an MCP tool by parsing the prefixed name.
  * Format: mcp_{serverId}_{toolName}
  */
-async function executeMcpTool(prefixedName, args) {
+async function executeMcpTool(prefixedName, args, toolContext) {
   const prefix = 'mcp_';
   const rest = prefixedName.slice(prefix.length);
   const firstUnderscore = rest.indexOf('_');
@@ -133,7 +137,7 @@ async function executeMcpTool(prefixedName, args) {
 
   logger.info({ serverId, toolName, args }, '[ToolExecutor] Executing MCP tool');
 
-  const result = await mcpManager.executeTool(serverId, toolName, args);
+  const result = await mcpManager.executeTool(serverId, toolName, args, { signal: toolContext?.signal });
   if (!result.success) {
     return `Error: MCP tool "${toolName}" on server "${serverId}" failed: ${result.error}`;
   }
@@ -144,7 +148,7 @@ async function executeMcpTool(prefixedName, args) {
  * Execute a JSON-RPC tool by parsing the prefixed name.
  * Format: jsonrpc_{endpointId}__{methodName}
  */
-async function executeJsonRpcTool(prefixedName, args) {
+async function executeJsonRpcTool(prefixedName, args, toolContext) {
   const prefix = 'jsonrpc_';
   const rest = prefixedName.slice(prefix.length);
   const sepIdx = rest.indexOf('__');
@@ -161,7 +165,7 @@ async function executeJsonRpcTool(prefixedName, args) {
 
   logger.info({ endpointId, methodName, args }, '[ToolExecutor] Executing JSON-RPC tool');
 
-  const result = await jsonRpcManager.executeTool(endpointId, methodName, args);
+  const result = await jsonRpcManager.executeTool(endpointId, methodName, args, { signal: toolContext?.signal });
   if (!result.success) {
     return `Error: JSON-RPC tool "${methodName}" on endpoint "${endpointId}" failed: ${result.error}`;
   }
@@ -178,10 +182,10 @@ function toolShell({ command, cwd }, toolContext) {
    if (!command || typeof command !== 'string') {
      return Promise.resolve('Error: "command" argument is required and must be a string');
    }
-   return new Promise((resolve) => {
-     const opts = { timeout: 30000, maxBuffer: 1024 * 1024 };
+   return new Promise((resolve, reject) => {
+     const opts = { timeout: 30000, maxBuffer: 1024 * 1024, signal: toolContext?.signal, shell: true };
     opts.cwd = resolveToolPath(cwd, toolContext);
-    exec(command, opts, (err, stdout, stderr) => {
+    runManagedCommand(command, [], opts).then(({ error: err, stdout, stderr }) => {
       const out = [];
       if (stdout) {
         out.push(stdout.trimEnd());
@@ -191,7 +195,7 @@ function toolShell({ command, cwd }, toolContext) {
       }
       if (err && !stdout && !stderr) out.push(`Exit code ${err.code}: ${err.message}`);
       resolve(out.join('\n') || '(no output)');
-    });
+    }, reject);
   });
 }
 
@@ -246,7 +250,7 @@ function toolGrep({ pattern, path: searchPath = '.', recursive = true }, toolCon
   }
   const target = resolveToolPath(searchPath, toolContext);
 
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     const args = [
       '-n',
       '-E',
@@ -262,7 +266,7 @@ function toolGrep({ pattern, path: searchPath = '.', recursive = true }, toolCon
     if (recursive) args.push('-r');
     args.push('--', pattern, target);
 
-    execFile('grep', args, { maxBuffer: 512 * 1024, timeout: 15000 }, (err, stdout, stderr) => {
+    runManagedCommand('grep', args, { maxBuffer: 512 * 1024, timeout: 15000, signal: toolContext?.signal }).then(({ error: err, stdout, stderr }) => {
       // grep exits with code 1 when no lines match (normal, not an error);
       // code >= 2 or killed/maxBuffer signals an actual failure.
       if (err && err.code !== 1) {
@@ -285,7 +289,7 @@ function toolGrep({ pattern, path: searchPath = '.', recursive = true }, toolCon
         return resolve('(no matches)');
       }
       resolve(stdout.trimEnd());
-    });
+    }, reject);
   });
 }
 function toolTurnIndex({ line_start, limit, query } = {}, toolContext) {

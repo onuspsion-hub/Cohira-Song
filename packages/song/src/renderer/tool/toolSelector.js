@@ -29,7 +29,7 @@ function renderToolSelector(tools) {
   localGroup.label = 'Dockable Tools';
 
   // Sort: running/launching first, then idle, then stopped/error
-  const statusOrder = { running: 0, launching: 1, idle: 2, stopped: 3, error: 4, disabled: 5 };
+  const statusOrder = { running: 0, launching: 1, stopping: 1, idle: 2, stopped: 3, error: 4, disabled: 5 };
   const sortedTools = [...dockableTools].sort((a, b) => {
     const orderA = statusOrder[a.status] ?? 99;
     const orderB = statusOrder[b.status] ?? 99;
@@ -98,12 +98,12 @@ function updateStartStopButtons(tool, overrideStatus, isEmbedded = null) {
   // cached state. This ensures the UI reflects the *actual* event that
   // just happened (e.g. tool stopped) rather than stale list data.
   const running = overrideStatus
-    ? (overrideStatus === 'running' || overrideStatus === 'launching')
-    : ((tool.status === 'running' || tool.status === 'launching') || tool.isRunning);
+    ? (['running', 'launching', 'stopping'].includes(overrideStatus))
+    : ((['running', 'launching', 'stopping'].includes(tool.status)) || tool.isRunning);
   startStopBtn.style.display = '';
   startStopBtn.classList.toggle('running', running);
-  startStopBtn.textContent = running ? '■ Stop' : '▶ Start';
+  startStopBtn.textContent = (overrideStatus || tool.status) === 'stopping' ? 'Stopping…' : running ? '■ Stop' : '▶ Start';
   startStopBtn.dataset.tip = running ? 'Stop the running tool.' : 'Start the selected tool.';
-  startStopBtn.disabled = (overrideStatus === 'launching') || (!overrideStatus && tool.status === 'launching');
+  startStopBtn.disabled = ['launching', 'stopping'].includes(overrideStatus || tool.status);
 }
 

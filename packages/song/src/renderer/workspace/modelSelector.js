@@ -151,14 +151,15 @@ async function handleShellProviderChange() {
 
     normalizeShellModelSlots(workspace);
 
-    let targetSlot = workspace.modelSlots.find(slot => slot.provider === providerId && slot.model);
+    const currentSlot = getShellActiveModelSlot(workspace);
+    let targetSlot = currentSlot?.provider === providerId ? currentSlot
+      : workspace.modelSlots.find(slot => slot.provider === providerId && slot.model === (workspace.model || ''));
     if (!targetSlot) {
-      targetSlot = getShellActiveModelSlot(workspace) || createShellModelSlot(providerId, '');
+      targetSlot = createShellModelSlot(providerId, workspace.model || '');
       if (!workspace.modelSlots.some(slot => slot.id === targetSlot.id)) {
         workspace.modelSlots.push(targetSlot);
       }
       targetSlot.provider = providerId;
-      targetSlot.model = '';
     }
 
     workspace.activeModelSlotId = targetSlot.id;
@@ -226,13 +227,13 @@ async function getShellWorkspace(workspaceId = currentWorkspaceId) {
 async function loadShellModels(providerId, selectedModel = '', workspace = shellCurrentWorkspace) {
   if (!shellModelSelectorEl) return;
   const token = ++shellModelLoadToken;
+  const isCurrent = () => token === shellModelLoadToken && workspace?.id === currentWorkspaceId && normalizeShellProviderId(shellProviderSelectorEl?.value) === providerId;
 
   shellModelSelectorEl.disabled = true;
   shellModelSelectorEl.innerHTML = '<option value="">Loading models...</option>';
 
-  const configuredModels = configuredShellModelsForProvider(workspace, providerId);
   const modelOptions = new Map();
-  configuredModels.forEach(model => modelOptions.set(model, shellModelLabel(model)));
+  let loaded = false;
 
   try {
     if (providerId === 'cohira-local') {
@@ -268,14 +269,24 @@ async function loadShellModels(providerId, selectedModel = '', workspace = shell
         }
       });
     }
+    loaded = true;
   } catch (err) {
-    if (token !== shellModelLoadToken || workspace?.id !== currentWorkspaceId) return;
+    if (!isCurrent()) return;
     console.warn(`[Renderer] Failed to load models for ${providerId}:`, err);
     appendSystemMessage(`Model list unavailable for ${providerId}: ${formatUserError(err)}`, true);
+    configuredShellModelsForProvider(workspace, providerId).forEach(model => modelOptions.set(model, shellModelLabel(model)));
   }
 
-  if (token !== shellModelLoadToken || workspace?.id !== currentWorkspaceId) return;
+  if (!isCurrent()) return;
 
+  if (loaded && selectedModel && !modelOptions.has(selectedModel)) {
+    selectedModel = '';
+    const activeSlot = getShellActiveModelSlot(workspace);
+    if (activeSlot?.provider === providerId) activeSlot.model = '';
+    workspace.model = '';
+    await saveShellWorkspaceModelSelection(workspace);
+    if (!isCurrent()) return;
+  }
   renderShellModels(modelOptions, selectedModel);
   refreshShellThinking(workspace, providerId, selectedModel);
 }
@@ -459,24 +470,11 @@ function normalizeShellModelSlots(workspace) {
     workspace.activeModelSlotId = workspace.modelSlots[0]?.id || null;
   }
 
-  let activeSlot = getShellActiveModelSlot(workspace);
-  if (activeSlot && !activeSlot.model) {
-    const populatedSlot = workspace.modelSlots.find(slot =>
-      slot.provider === activeSlot.provider && slot.model
-    );
-    if (populatedSlot) {
-      workspace.activeModelSlotId = populatedSlot.id;
-      activeSlot = populatedSlot;
-    }
-  }
-
-  if (activeSlot && !activeSlot.model) {
-    activeSlot.model = shellFallbackModelForProvider(workspace, activeSlot.provider) || originalModel || '';
-  }
+  const activeSlot = getShellActiveModelSlot(workspace);
 
   if (activeSlot) {
     workspace.provider = activeSlot.provider || originalProvider;
-    workspace.model = activeSlot.model || shellFallbackModelForProvider(workspace, workspace.provider) || originalModel || '';
+    workspace.model = activeSlot.model || '';
     applyShellCohiraLocalModelRuntime(workspace, activeSlot, workspace.model);
   }
 

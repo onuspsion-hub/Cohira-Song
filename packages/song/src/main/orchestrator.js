@@ -4,8 +4,7 @@
  */
 
 const http = require('http');
-const { spawn } = require('child_process');
-const path = require('path');
+const toolManager = require('./toolManager');
 const crypto = require('crypto');
 const ipcSync = require('./ipcSync');
 const globalStore = require('./globalStore');
@@ -58,12 +57,6 @@ function broadcastCodeviewChange() {
 
 // Listen for CodeView changes and push them to the viewer.
 eventBus.on('codeview-changed', broadcastCodeviewChange);
-
-/**
- * Process Registry — tracks spawned tool processes
- * Key: toolId, Value: { process, pid, startTime }
- */
-const processRegistry = {};
 
 /**
  * Start the Orchestrator HTTP Server
@@ -201,10 +194,9 @@ function handleGetServices(res) {
     let status = info.status || 'idle';
     
     // Override with actual process state if tracked
-    if (processRegistry[toolId]) {
+    const tracked = globalStore.getProcess(toolId);
+    if (tracked && !['launching', 'stopping'].includes(status)) {
       status = 'running';
-    } else if (info.status === 'stopped') {
-      status = 'idle';
     }
     
     return {
@@ -212,7 +204,7 @@ function handleGetServices(res) {
       port: info.port,
       status,
       manifest: info.manifest,
-      pid: processRegistry[toolId]?.pid || null
+      pid: tracked?.pid || null
     };
   });
   
@@ -309,182 +301,31 @@ function handlePostServices(req, res) {
  * @param {string} toolId - Tool identifier from query parameter
  * @param {http.ServerResponse} res - HTTP response object
  */
-function handleStartTool(toolId, res) {
+async function handleStartTool(toolId, res) {
   if (!toolId) {
     res.writeHead(400, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ error: 'Missing toolId query parameter' }));
     return;
   }
-  
-  // Check if already running
-  if (processRegistry[toolId] && processRegistry[toolId].process) {
-    res.writeHead(409, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ 
-      error: 'Tool already running', 
-      toolId, 
-      pid: processRegistry[toolId].pid 
-    }));
-    return;
-  }
-  
-  // Get tool info from globalStore
-  const serviceInfo = globalStore.getService(toolId);
-  
-  if (!serviceInfo) {
-    res.writeHead(404, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ error: 'Tool not registered', code: codes.TOOL_NOT_FOUND, toolId }));
-    return;
-  }
-  
-  // Determine how to spawn the tool
-  // Priority: 1) service record launchCommand/workingDir (set by pluginManager or user)
-  //            2) manifest command/args/cwd (legacy registration)
-  //            3) defaults
-  let command, args, cwd;
-  
-  if (serviceInfo.launchCommand) {
-    // User or pluginManager provided a full launch command — parse it
-    const parts = serviceInfo.launchCommand.match(/(?:[^\s"\']+|"[^"]*"|\'[^\']*\')+/g) || [];
-    [command, ...args] = parts.map(p => p.replace(/^["\']|["\']$/g, ''));
-    cwd = serviceInfo.workingDir || process.cwd();
-  } else {
-    // Fall back to manifest (legacy)
-    const manifest = serviceInfo.manifest || {};
-    command = manifest.command || 'node';
-    args = manifest.args || [path.join(__dirname, `${toolId}.js`)];
-    cwd = manifest.cwd || process.cwd();
-  }
-  
-  const env = { ...process.env, ...(serviceInfo.manifest?.env || {}) };
-  
-  logger.info({ toolId, command, args }, `[Orchestrator] Starting tool`);
-  
-  try {
-    // Spawn the process
-    const childProcess = spawn(command, args, {
-      cwd,
-      env,
-      stdio: ['inherit', 'pipe', 'pipe']
-    });
-    
-    // Track the process
-    processRegistry[toolId] = {
-      process: childProcess,
-      pid: childProcess.pid,
-      startTime: Date.now()
-    };
-    
-    // Update service status using ipcSync (emits 'tool-status-updated')
-    ipcSync.setToolStatus(toolId, 'running', { pid: childProcess.pid });
-    
-    // Handle process stdout
-    childProcess.stdout.on('data', (data) => {
-      logger.info({ toolId, stdout: data.toString().trim() }, `[Tool] stdout`);
-    });
-    
-    // Handle process stderr
-    childProcess.stderr.on('data', (data) => {
-      logger.error({ toolId, stderr: data.toString().trim() }, `[Tool] stderr`);
-    });
-    
-    // Handle process exit
-    childProcess.on('exit', (code, signal) => {
-      logger.info({ toolId, code, signal }, `[Tool] Exited`);
-      
-      // Clean up registry
-      delete processRegistry[toolId];
-      
-      // Update service status using ipcSync (emits 'tool-status-updated')
-      ipcSync.setToolStatus(toolId, 'idle');
-      
-      // Clear active tool if this was the active one
-      if (globalStore.isActiveTool(toolId)) {
-        ipcSync.setActiveTool(null);
-      }
-    });
-    
-    // Handle process error
-    childProcess.on('error', (err) => {
-      logger.error({ toolId, err }, `[Tool] Process error`);
-      delete processRegistry[toolId];
-      
-      // Emit error status using ipcSync
-      ipcSync.setToolStatus(toolId, 'error', { error: err.message });
-    });
-    
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({
-      success: true,
-      toolId,
-      status: 'running',
-      pid: childProcess.pid
-    }));
-    
-  } catch (err) {
-    logger.error({ toolId, err }, `[Orchestrator] Failed to start tool`);
-    res.writeHead(500, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ error: err.message }));
-  }
+  const outcome = await toolManager.handleLaunch(toolId);
+  res.writeHead(outcome.success ? 200 : outcome.error?.code === codes.TOOL_NOT_FOUND ? 404 : 409,
+    { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify({ ...outcome, toolId,
+    status: globalStore.getService(toolId)?.status,
+    pid: globalStore.getProcess(toolId)?.pid || null }));
 }
 
-/**
- * POST /stop?id=X — Kill the tool process
- * @param {string} toolId - Tool identifier from query parameter
- * @param {http.ServerResponse} res - HTTP response object
- */
-function handleStopTool(toolId, res) {
+/** POST /stop?id=X — use the same ownership and exit checks as the UI. */
+async function handleStopTool(toolId, res) {
   if (!toolId) {
     res.writeHead(400, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ error: 'Missing toolId query parameter' }));
     return;
   }
-  
-  // Check if process exists
-  if (!processRegistry[toolId] || !processRegistry[toolId].process) {
-    res.writeHead(404, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ error: `Tool not running: ${toolId}` }));
-    return;
-  }
-  
-  const processInfo = processRegistry[toolId];
-  const childProcess = processInfo.process;
-  const pid = processInfo.pid;
-  
-  logger.info({ toolId, pid }, '[Orchestrator] Stopping tool');
-  
-  try {
-    // Kill the process
-    childProcess.kill('SIGTERM');
-    
-    // Force kill after timeout if needed
-    const killTimeout = setTimeout(() => {
-      if (childProcess.exitCode === null) {
-        logger.warn({ toolId, pid }, '[Orchestrator] Force killing');
-        childProcess.kill('SIGKILL');
-      }
-    }, 5000);
-    
-    // Clear timeout on exit
-    childProcess.once('exit', () => {
-      clearTimeout(killTimeout);
-    });
-    
-    // Update service status using ipcSync (emits 'tool-status-updated')
-    ipcSync.setToolStatus(toolId, 'idle');
-    
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({
-      success: true,
-      toolId,
-      status: 'idle',
-      pid
-    }));
-    
-  } catch (err) {
-    console.error(`[Orchestrator] Failed to stop tool ${toolId}:`, err);
-    res.writeHead(500, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ error: err.message }));
-  }
+  const outcome = await toolManager.handleStop(toolId);
+  res.writeHead(outcome.success ? 200 : outcome.error?.code === codes.TOOL_NOT_FOUND ? 404 : 409,
+    { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify({ ...outcome, toolId, status: globalStore.getService(toolId)?.status }));
 }
 
 /**
@@ -503,12 +344,11 @@ function stopOrchestratorServer() {
  * @returns {Object} Copy of process registry
  */
 function getProcessRegistry() {
-  return Object.entries(processRegistry).map(([toolId, info]) => ({
-    toolId,
-    pid: info.pid,
-    startTime: info.startTime,
-    uptime: Date.now() - info.startTime
-  }));
+  return globalStore.getAllProcessKeys().map(toolId => {
+    const proc = globalStore.getProcess(toolId);
+    return { toolId, pid: proc.pid, startTime: proc.songStartedAt,
+      uptime: proc.songStartedAt ? Date.now() - proc.songStartedAt : null };
+  });
 }
 
 // Export module

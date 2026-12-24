@@ -12,14 +12,7 @@ const os = require('os');
 const path = require('path');
 const { logger } = require('./logger');
 const { codes, wrap } = require('./errorCodes');
-const { ensureCodexRuntime } = require('./codexRuntime');
-
-const DEFAULT_CODEX_MODELS = [
-  'gpt-5.5',
-  'gpt-5.4',
-  'gpt-5.4-mini',
-  'gpt-5.3-codex-spark'
-];
+const { ensureCodexRuntime, CODEX_RUNTIME_VERSION } = require('./codexRuntime');
 
 const SANDBOX_MODES = {
   read_only: 'read-only',
@@ -245,6 +238,29 @@ async function buildCodexOptions(provider = {}) {
   return codexOptions;
 }
 
+async function listAvailableModels(provider = {}) {
+  const options = await buildCodexOptions(provider);
+  let executable = options.codexPathOverride;
+  if (!executable) {
+    // Development uses the same native npm package resolved by the SDK.
+    const { createRequire } = require('node:module');
+    const fromCodex = createRequire(require.resolve('@openai/codex/package.json'));
+    const nativeRoot = path.dirname(fromCodex.resolve(`${getCodexNativePackageName()}/package.json`));
+    const binary = process.platform === 'win32' ? 'codex.exe' : 'codex';
+    executable = ['bin', 'codex'].map(dir => path.join(nativeRoot, 'vendor', getCodexTargetTriple(), dir, binary))
+      .find(candidate => fs.existsSync(candidate));
+    if (!executable) throw new Error('Codex runtime is unavailable. Check the Codex provider configuration.');
+  }
+  const discoveryEnv = { ...(options.env || process.env) };
+  // Match the SDK's execution identity as well as its runtime and login.
+  discoveryEnv.CODEX_INTERNAL_ORIGINATOR_OVERRIDE ||= 'codex_sdk_ts';
+  const models = await require('./codexModels').listCodexModels({
+    executable, env: discoveryEnv, cwd: defaultCodexWorkingDirectory()
+  });
+  logger.info({ modelCount: models.length, models, executable, bundledRuntimeVersion: CODEX_RUNTIME_VERSION }, '[CodexAdapter] Refreshed Codex model catalog');
+  return models;
+}
+
 async function createThread(workspaceId, workspace = {}, provider = {}) {
   const Codex = await loadSdk();
   const threadOptions = buildThreadOptions(workspace);
@@ -456,6 +472,7 @@ function emitCodexEvent(options, event, state) {
 }
 
 async function runPromptBuffered(workspaceId, thread, prompt, options = {}) {
+  const sinceMs = Date.now();
   const turn = await thread.run(prompt, { signal: options.signal });
   const cached = threadMap.get(workspaceId);
   if (cached) {
@@ -481,11 +498,13 @@ async function runPromptBuffered(workspaceId, thread, prompt, options = {}) {
     toolCalls,
     citations: [],
     usage: turn.usage || null,
+    responseTelemetry: await readResponseTelemetry(thread.id, sinceMs),
     done: true
   };
 }
 
 async function runPromptStreamed(workspaceId, thread, prompt, options = {}) {
+  const sinceMs = Date.now();
   const streamed = await thread.runStreamed(prompt, { signal: options.signal });
   const state = {
     content: '',
@@ -509,7 +528,7 @@ async function runPromptStreamed(workspaceId, thread, prompt, options = {}) {
     state.items = state.itemOrder.map(id => state.itemsById.get(id)).filter(Boolean);
   };
 
-  const processTextItem = (item) => {
+  const processTextItem = (item, completedItem) => {
     if (!item || !item.id) return;
 
     if (item.type === 'agent_message') {
@@ -519,7 +538,7 @@ async function runPromptStreamed(workspaceId, thread, prompt, options = {}) {
       const delta = appendDiff(previous, next);
       state.agentMessages.set(item.id, next);
       state.content = rebuildOrderedText(state.agentMessageOrder, state.agentMessages);
-      if (delta) emitCodexEvent(options, { type: 'text.delta', delta, content: state.content, item }, state);
+      if (delta) emitCodexEvent(options, { type: 'text.delta', delta, content: state.content, item, completedItem }, state);
       return;
     }
 
@@ -530,7 +549,7 @@ async function runPromptStreamed(workspaceId, thread, prompt, options = {}) {
       const delta = appendDiff(previous, next);
       state.reasoningMessages.set(item.id, next);
       state.reasoning = rebuildOrderedText(state.reasoningOrder, state.reasoningMessages, '\n\n');
-      if (delta) emitCodexEvent(options, { type: 'reasoning.delta', delta, reasoning: state.reasoning, item }, state);
+      if (delta) emitCodexEvent(options, { type: 'reasoning.delta', delta, reasoning: state.reasoning, item, completedItem }, state);
     }
   };
 
@@ -587,7 +606,7 @@ async function runPromptStreamed(workspaceId, thread, prompt, options = {}) {
 
     if (event.item) {
       upsertItem(event.item);
-      processTextItem(event.item);
+      processTextItem(event.item, event.type === 'item.completed');
 
       if (event.item.type === 'todo_list') {
         const message = todoStatusText(event.item);
@@ -625,8 +644,17 @@ async function runPromptStreamed(workspaceId, thread, prompt, options = {}) {
     toolCalls,
     citations: [],
     usage: state.usage,
+    responseTelemetry: await readResponseTelemetry(thread.id, sinceMs),
     done: true
   };
+}
+
+async function readResponseTelemetry(threadId, sinceMs) {
+  try { return await require('./codexResponseTelemetry').readResponseTelemetry(threadId, { sinceMs }); }
+  catch (error) {
+    logger.warn({ err: error.message }, '[CodexAdapter] Response timing unavailable; preserving reported token count');
+    return null;
+  }
 }
 
 async function runPrompt(workspaceId, thread, prompt, options = {}) {
@@ -671,7 +699,7 @@ async function callCodexProvider(prompt, context, workspace, provider, options =
 }
 
 module.exports = {
-  DEFAULT_CODEX_MODELS,
+  listAvailableModels,
   callCodexProvider,
   createThread,
   resumeThread,

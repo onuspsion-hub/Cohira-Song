@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node ../../node_modules/@electron-forge/cli/dist/electron-forge.js start",
     "dev": "node ../../node_modules/@electron-forge/cli/dist/electron-forge.js start --inspect-electron",
-    "test": "node src/main/test_fixes.js && node src/main/test_vision.js",
+    "test": "node src/main/test_fixes.js && node src/main/test_vision.js && node src/main/test_response_metrics.js && node src/main/test_codex_metrics.js && node src/main/test_metric_persistence.js && node src/main/test_tool_cancellation.js && node src/main/test_model_refresh.js",
     "package": "node ../../node_modules/@electron-forge/cli/dist/electron-forge.js package && node scripts/smoke-packaged-song.mjs",
     "package:mac": "node ../../node_modules/@electron-forge/cli/dist/electron-forge.js package --platform=darwin --arch=arm64 && node scripts/smoke-packaged-song.mjs ../../bin/Song-darwin-arm64/Song.app",
     "package:linux": "node ../../node_modules/@electron-forge/cli/dist/electron-forge.js package --platform=linux --arch=x64 && node scripts/smoke-packaged-song.mjs ../../bin/Song-linux-x64",
@@ -36,7 +36,7 @@
     "@song-swarm/llm-core": "workspace:*",
     "@song-swarm/tool-core": "workspace:*",
     "@modelcontextprotocol/sdk": "^1.30.0",
-    "@openai/codex-sdk": "^0.139.0",
+    "@openai/codex-sdk": "^0.180.0",
     "@vscode/sqlite3": "^5.1.12-vscode",
     "csv-parser": "^3.0.0",
     "diff": "^9.0.0",

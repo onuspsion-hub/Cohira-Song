@@ -12,6 +12,7 @@ const { logger } = require('../logger');
 const { stripSpecialTokens } = require('../localModelOutput');
 const localMedia = require('../localMedia');
 const { randomUUID } = require('crypto');
+const { waitForAbort } = require('../cancellation');
 
 const MAX_ROUNDS = 200;
 
@@ -29,7 +30,7 @@ async function agenticLoop(callOnce, messages, opts = {}) {
   }
 
   if (opts.useReact) {
-    return reactLoop(callOnce, messages, opts.toolContext);
+    return reactLoop(callOnce, messages, { ...(opts.toolContext || {}), signal: opts.signal });
   }
 
   // Set tool processing state if event emitter is available
@@ -132,6 +133,7 @@ async function agenticLoop(callOnce, messages, opts = {}) {
       if (opts && opts.eventEmitter && typeof opts.eventEmitter.emit === 'function') {
         opts.eventEmitter.emit('assistant-stream-ended', opts.workspaceId || null, {
           messageId: currentStreamMessageId,
+          responseMetrics: choice.responseMetrics,
           content: choice.content || '',
           reasoning: choice.reasoning || null,
           wireReasoning: opts.reasoningField ? choice.wireReasoning : undefined,
@@ -167,6 +169,7 @@ async function agenticLoop(callOnce, messages, opts = {}) {
         // end of every reasoning bubble between tool calls.
         opts.eventEmitter.emit('assistant-stream-ended', opts.workspaceId || null, {
           messageId: currentStreamMessageId,
+          responseMetrics: choice.responseMetrics,
           content: choice.content || '',
           reasoning: choice.reasoning || null,
           wireReasoning: opts.reasoningField ? choice.wireReasoning : undefined,
@@ -250,7 +253,8 @@ async function agenticLoop(callOnce, messages, opts = {}) {
         signal: opts.signal,
       };
       try {
-        const result = await executeTool(tc.function.name, args, toolContext);
+        const result = await waitForAbort(executeTool(tc.function.name, args, toolContext), opts.signal);
+        opts.signal?.throwIfAborted();
         localMedia.registerFromValue(result);
         // Strip special/control tokens (e.g. <|endoftext|>) from tool results
         // before they are fed back to the provider. Fetched web content and
@@ -291,6 +295,14 @@ async function agenticLoop(callOnce, messages, opts = {}) {
           loopMessages.push({ role: 'tool', tool_call_id: tc.id, content: wireContent });
         }
       } catch (error) {
+        if (opts.signal?.aborted || error.name === 'AbortError') {
+          opts.eventEmitter?.emit('tool-call-completed', opts.workspaceId || null, {
+            id: tc.id, name: tc.function.name, args, status: 'cancelled',
+            error: 'Stopped by user. The tool did not confirm completion.', timestamp: Date.now()
+          });
+          opts.signal?.throwIfAborted();
+          throw error;
+        }
         console.error(`[Tools] Error executing ${tc.function.name}:`, error);
         const errorMessage = `Error: ${error.message}`;
 

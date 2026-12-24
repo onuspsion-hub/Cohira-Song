@@ -151,7 +151,7 @@ function updateStreamingAssistantBubble(messageId, content, reasoning) {
  * @param {string} finalReasoning - Final reasoning text.
  * @returns {void}
  */
-function finalizeStreamingAssistantBubble(messageId, finalContent, finalReasoning) {
+function finalizeStreamingAssistantBubble(messageId, finalContent, finalReasoning, metadata = {}) {
   const bubbleData = _streamingBubbles.get(messageId);
   if (!bubbleData) {
     console.warn('[finalizeStreamingAssistantBubble] No bubble found for:', messageId);
@@ -191,27 +191,17 @@ function finalizeStreamingAssistantBubble(messageId, finalContent, finalReasonin
   bubbleData.content = content;
   bubbleData.reasoning = reasoning;
   
-  // Compute and display tokens-per-second (wall-clock from bubble creation to finalize)
-  const elapsedMs = Date.now() - (bubbleData.startTime || Date.now());
-  const estimatedTokens = Math.floor(content.length / 4);
-  if (estimatedTokens > 0 && elapsedMs > 0) {
-    const tps = estimatedTokens / (elapsedMs / 1000);
-    const timeEl = bubbleData.row.querySelector('.msg-time');
-    if (timeEl) {
-      const tpsEl = document.createElement('span');
-      tpsEl.className = 'msg-tps';
-      tpsEl.textContent = ` · ${tps.toFixed(1)} tok/s`;
-      timeEl.appendChild(tpsEl);
-    }
-  }
-  
+  const timeEl = bubbleData.row.querySelector('.msg-time');
+  appendResponseMetrics(timeEl, metadata);
+
   // Add to message history (only once at the end)
   const now = new Date();
   messageHistory.push({
     role: 'assistant',
     content: bubbleData.content,
     timestamp: now.getTime(),
-    reasoning: bubbleData.reasoning || null
+    reasoning: bubbleData.reasoning || null,
+    metadata
   });
   
   // Clean up tracking

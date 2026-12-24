@@ -1,8 +1,26 @@
 import { describe, it, expect } from 'vitest';
-import { streamTokens } from '../streaming/index.js';
+import { streamTokens, collectStream } from '../streaming/index.js';
 import type { StreamEvent } from '../types.js';
 
 describe('streamTokens', () => {
+  it('keeps usage-only terminal frames with an empty choices array', async () => {
+    const frames = [
+      { choices: [{ delta: { content: 'A' }, finish_reason: 'stop' }] },
+      { choices: [], usage: { prompt_tokens: 9000, completion_tokens: 17, total_tokens: 9017 } },
+    ];
+    const result = await collectStream(streamTokens(new Response(frames.map(f => `data: ${JSON.stringify(f)}\n\n`).join('') + 'data: [DONE]\n\n')));
+    expect(result.usage).toEqual({ promptTokens: 9000, completionTokens: 17, totalTokens: 9017 });
+  });
+  it('merges Anthropic cumulative usage snapshots without double counting', async () => {
+    const frames = [
+      { type: 'message_start', message: { usage: { input_tokens: 9000, output_tokens: 1 } } },
+      { type: 'content_block_delta', delta: { text: 'A' } },
+      { type: 'message_delta', usage: { output_tokens: 17 } },
+    ];
+    const result = await collectStream(streamTokens(new Response(frames.map(f => `data: ${JSON.stringify(f)}\n\n`).join(''))));
+    expect(result.content).toBe('A');
+    expect(result.usage).toEqual({ promptTokens: 9000, completionTokens: 17, totalTokens: 9017 });
+  });
   it('finishes on the OpenAI [DONE] marker even if the response stays open', async () => {
     const encoder = new TextEncoder();
     const body = new ReadableStream<Uint8Array>({

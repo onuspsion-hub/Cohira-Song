@@ -295,6 +295,7 @@ async function sendCommand(content) {
         } else {
           try {
             appendMessage('assistant', text, reasoning, false, response?.message?.timestamp, {
+              ...(response?.message?.metadata || {}),
               ...(responseMessageId ? { messageId: responseMessageId } : {})
             });
           } catch (e) {

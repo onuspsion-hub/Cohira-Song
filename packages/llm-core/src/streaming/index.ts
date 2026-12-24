@@ -180,16 +180,19 @@ function parseChunk(
       }
     }
 
-    // Usage info (often on the last chunk)
-    const usage = c.usage as { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number } | undefined;
-    if (usage) {
-      events.push({
-        type: 'usage',
-        promptTokens: usage.prompt_tokens ?? 0,
-        completionTokens: usage.completion_tokens ?? 0,
-        totalTokens: usage.total_tokens ?? 0,
-      });
-    }
+  }
+
+  // Usage is often a final frame with choices: []; Anthropic sends cumulative
+  // output counters separately from its initial input-token counters.
+  const nestedMessage = c.message as Record<string, unknown> | undefined;
+  const usage = (c.usage || nestedMessage?.usage) as Record<string, number> | undefined;
+  if (usage) events.push({ type: 'usage', promptTokens: usage.prompt_tokens ?? usage.input_tokens ?? 0,
+    completionTokens: usage.completion_tokens ?? usage.output_tokens ?? 0,
+    totalTokens: usage.total_tokens ?? 0 });
+  const deltaObject = c.delta as Record<string, unknown> | undefined;
+  if (c.type === 'content_block_delta' && deltaObject) {
+    if (typeof deltaObject.text === 'string') events.push({ type: 'token', token: deltaObject.text });
+    if (typeof deltaObject.thinking === 'string') events.push({ type: 'reasoning', content: deltaObject.thinking });
   }
 
   // Anthropic shape (non-streaming chunks in SSE)
@@ -235,9 +238,9 @@ export async function collectStream(
         break;
       case 'usage':
         usage = {
-          promptTokens: ev.promptTokens,
+          promptTokens: ev.promptTokens || usage?.promptTokens || 0,
           completionTokens: ev.completionTokens,
-          totalTokens: ev.totalTokens,
+          totalTokens: ev.totalTokens || (ev.promptTokens || usage?.promptTokens || 0) + ev.completionTokens,
         };
         break;
     }

@@ -66,7 +66,9 @@ function normalizeUsage(rawUsage = {}) {
     rawUsage.last_token_usage ||
     rawUsage.info?.last_token_usage ||
     rawUsage.usage?.last_token_usage ||
-    rawUsage;
+    rawUsage.tokens || rawUsage.usage?.tokens || rawUsage.meta?.tokens || rawUsage.x_groq?.usage ||
+    rawUsage.usage || rawUsage['amazon-bedrock-invocationMetrics'] || rawUsage;
+  const gemini = rawUsage.usageMetadata || rawUsage.usage_metadata || {};
 
   const inputTokens = Number(
     usageSource.input_tokens ??
@@ -74,6 +76,7 @@ function normalizeUsage(rawUsage = {}) {
     usageSource.promptTokens ??
     usageSource.inputTokens ??
     usageSource.prompt_eval_count ??
+    usageSource.inputTokenCount ?? gemini.promptTokenCount ??
     usageSource.usage?.input_tokens ??
     0
   );
@@ -83,6 +86,8 @@ function normalizeUsage(rawUsage = {}) {
     usageSource.completionTokens ??
     usageSource.outputTokens ??
     usageSource.eval_count ??
+    usageSource.outputTokenCount ??
+    (gemini.candidatesTokenCount == null ? undefined : Number(gemini.candidatesTokenCount) + Number(gemini.thoughtsTokenCount || 0)) ??
     usageSource.usage?.output_tokens ??
     0
   );
@@ -98,7 +103,7 @@ function normalizeUsage(rawUsage = {}) {
     usageSource.input_tokens_details?.cache_read_input_tokens ??
     usageSource.cached_input_tokens ??
     usageSource.cached_tokens ??
-    usageSource.cachedTokens ??
+    usageSource.cachedTokens ?? gemini.cachedContentTokenCount ??
     0
   );
   const reasoningTokens = Number(
@@ -143,9 +148,9 @@ function looksCumulativeCodexUsage(input, normalized) {
   return normalized.inputTokens > 200000 || normalized.inputTokens > estimatedInput * 20;
 }
 
-function createSample({ providerId, input, output, usage }) {
+function createSample({ providerId, input, output, usage, usageScope }) {
   const normalized = normalizeUsage(usage);
-  if (providerId === 'codex' && looksCumulativeCodexUsage(input, normalized)) {
+  if (providerId === 'codex' && usageScope !== 'turn' && looksCumulativeCodexUsage(input, normalized)) {
     const estimated = estimateUsage(input, output);
     return {
       ...estimated,

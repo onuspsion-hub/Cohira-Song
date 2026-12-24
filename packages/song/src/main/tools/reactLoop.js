@@ -59,6 +59,7 @@ Do NOT use single quotes or unquoted keys.
 `;
 
 async function reactLoop(callOnce, messages, toolContext) {
+  toolContext?.signal?.throwIfAborted();
   const loopMessages = messages.map((m, i) => {
     if (m.role === 'system' && i === 0) {
       return { ...m, content: m.content + REACT_SYSTEM_SUFFIX };
@@ -71,7 +72,9 @@ async function reactLoop(callOnce, messages, toolContext) {
 
   const MAX_ROUNDS = 100;
   for (let round = 0; round < MAX_ROUNDS; round++) {
+    toolContext?.signal?.throwIfAborted();
     const choice = await callOnce(loopMessages, null);
+    toolContext?.signal?.throwIfAborted();
     const text = typeof choice === 'string' ? choice : (choice.content || '');
 
     const finalMatch = text.match(/Final Answer:\s*([\s\S]+)$/m);

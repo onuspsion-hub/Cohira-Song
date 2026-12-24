@@ -7,6 +7,7 @@
 //
 
 const EventEmitter = require('events');
+const { GenerationClock } = require('./responseMetrics');
 const crypto = require('crypto');
 // UUID generation (built-in fallback if uuid not available)
 let uuid;
@@ -407,6 +408,7 @@ class ChatView {
         msg.reasoning = finalReasoning || null;
         msg.metadata.streaming = false;
         msg.metadata.turnNumber = data.turnNumber;
+        Object.assign(msg.metadata, data.responseMetrics || {});
         if (toolCalls) msg.metadata.toolCalls = toolCalls;
         if (typeof data.wireReasoning === 'string' && data.wireReasoningOrigin) {
           msg.metadata.wireReasoning = data.wireReasoning;
@@ -465,6 +467,7 @@ class ChatView {
           reasoning: msg.reasoning || null,
           timestamp: msg.timestamp,
           metadata: {
+            ...Object.fromEntries(['generatedTokens', 'tokenUsageEstimated', 'generationDuration', 'throughputSource', 'generatedTokenScope', 'tps'].filter(k => msg[k] !== undefined).map(k => [k, msg[k]])),
             ...(msg.metadata || {}),
             ...(msg.imageAttachments ? { imageAttachments: msg.imageAttachments } : {}),
             ...(msg.toolName ? { toolName: msg.toolName, toolCallId: msg.toolCallId, toolStatus: msg.toolStatus } : {}),
@@ -1109,6 +1112,7 @@ async _sendMessageInternal(content, options = {}) {
         outputTokens: result.outputTokens,
         inputTokens: result.inputTokens,
         tps: result.tps,
+        ...(result.responseMetrics || {}),
         model: workspace.model,
         provider: workspace.provider,
         ...routeResolver.routeMetadata(routeResolution.routeDecision),
@@ -1120,7 +1124,8 @@ async _sendMessageInternal(content, options = {}) {
         ...options.metadata
       };
 
-      const streamedAssistant = [...this.messages]
+      const currentUserMessageIndex = this.messages.findIndex(message => message.id === userMsg.id);
+      const streamedAssistant = (currentUserMessageIndex < 0 ? [] : this.messages.slice(currentUserMessageIndex + 1))
         .filter(m => m.role === 'assistant' && m.metadata?.isChronological)
         .pop();
 
@@ -1981,7 +1986,8 @@ async _sendMessageInternal(content, options = {}) {
     const outputTokens = Number(response.outputTokens) > 0
       ? Number(response.outputTokens)
       : Math.floor(contentStr.length / 4);
-    const tps = durationMs > 0 ? outputTokens / (durationMs / 1000) : 0;
+    const metrics = response.responseMetrics || {};
+    const tps = metrics.tps ?? null;
 
     return {
       content: contentStr,
@@ -1992,6 +1998,7 @@ async _sendMessageInternal(content, options = {}) {
       outputTokens,
       inputTokens: Number(response.inputTokens) || 0,
       tps,
+      responseMetrics: metrics,
       toolCalls: Array.isArray(response.toolCalls)
         ? response.toolCalls
         : [],
@@ -2011,6 +2018,7 @@ async _sendMessageInternal(content, options = {}) {
       let streamedContent = '';
       let streamedReasoning = '';
       let codexStatus = 'Codex starting';
+      const codexClock = new GenerationClock();
 
       this._partialAssistantContent = '';
       this._partialReasoning = '';
@@ -2061,6 +2069,7 @@ async _sendMessageInternal(content, options = {}) {
           }
 
           if (event.type === 'text.delta') {
+            if (!event.completedItem) codexClock.output();
             streamedContent = event.content || state?.content || `${streamedContent}${event.delta || ''}`;
             emitCodexChunk(event.delta || '', '');
             updateCodexMessage();
@@ -2068,6 +2077,7 @@ async _sendMessageInternal(content, options = {}) {
           }
 
           if (event.type === 'reasoning.delta') {
+            if (!event.completedItem) codexClock.output();
             streamedReasoning = event.reasoning || state?.reasoning || `${streamedReasoning}${event.delta || ''}`;
             emitCodexChunk('', event.delta || '');
             updateCodexMessage();
@@ -2081,6 +2091,7 @@ async _sendMessageInternal(content, options = {}) {
           }
 
           if (event.type === 'tool.started' && event.tool) {
+            codexClock.pause();
             codexStatus = `${event.tool.name} running`;
             this.eventEmitter.emit('tool-call-started', this.workspaceId, {
               ...event.tool,
@@ -2101,6 +2112,7 @@ async _sendMessageInternal(content, options = {}) {
           }
 
           if (event.type === 'tool.completed' && event.tool) {
+            codexClock.pause();
             codexStatus = `${event.tool.name} ${event.tool.status || 'completed'}`;
             this.eventEmitter.emit('tool-call-completed', this.workspaceId, {
               ...event.tool,
@@ -2144,8 +2156,14 @@ async _sendMessageInternal(content, options = {}) {
       codexStatus = 'Codex complete';
       updateCodexMessage();
 
-      const codexUsage = usageMeter.normalizeUsage(codexResult.usage) ||
-        usageMeter.estimateUsage(codexPrompt, codexResult.content || '');
+      const codexUsage = usageMeter.createSample({ providerId: 'codex', input: codexPrompt, output: codexResult.content || '', usage: codexResult.usage, usageScope: 'turn' });
+      const telemetry = codexResult.responseTelemetry;
+      const responseMetrics = codexClock.metrics(telemetry?.usage || codexResult.usage,
+        codexResult.content || '', codexResult.reasoning || '', { codexGenerationMs: telemetry?.generationDuration });
+      if (telemetry?.generationDuration > 0) responseMetrics.throughputSource = telemetry.source;
+      responseMetrics.generatedTokenScope = telemetry?.scope || 'codex-turn';
+      if (responseMetrics.tps == null) responseMetrics.timingUnavailableReason = 'No measurable output interval was supplied; loading, prefill and tool time were excluded.';
+      logger.info({ ...responseMetrics, turnOutputTokens: codexUsage.outputTokens }, '[ChatView] Codex response metrics');
       const codexToolCalls = Array.isArray(codexResult.toolCalls) ? codexResult.toolCalls : [];
       await usageMeter.recordUsage({
         workspaceId: workspace.id,
@@ -2169,6 +2187,7 @@ async _sendMessageInternal(content, options = {}) {
         reasoning: codexResult.reasoning || '',
         toolCalls: codexResult.toolCalls || [],
         citations: [],
+        responseMetrics,
         outputTokens: codexUsage.outputTokens || 0,
         inputTokens: codexUsage.inputTokens || 0
       };
@@ -2181,6 +2200,7 @@ async _sendMessageInternal(content, options = {}) {
     let chatPath = provider.chatCompletionsEndpoint || '/v1/chat/completions';
     let model = workspace.model || (provider.models && provider.models[0]) || '';
     const usageSamples = [];
+    let lastResponseMetrics = null;
     const usageRequestId = uuid.v4();
 
     if (provider.managedLocalInference || provider.id === 'cohira-local') {
@@ -2561,12 +2581,15 @@ async _sendMessageInternal(content, options = {}) {
 
     // callOnce: takes a messages array + optional tools array, returns choice object or string
     const self = this;
-    const defaultStreamMode = workspace.streamEnabled !== false && provider.id !== 'anthropic' && provider.id !== 'codex';
+    const defaultStreamMode = workspace.streamEnabled !== false && provider.id !== 'codex';
     const callOnce = (msgs, tools, forceStreamMode = null, accumulatedState = null) => new Promise((complete, reject) => {
       const currentTurn = turnIndex++;
+      const generationClock = new GenerationClock();
+      let responseTiming = {};
       const streamMode = forceStreamMode === null ? defaultStreamMode : !!forceStreamMode;
       let sourceMessage = null;
       const resolve = response => {
+        response.responseMetrics = generationClock.metrics(response.usage, response.content || '', response.reasoning || '', responseTiming);
         if (response.toolCalls?.length) {
           const reasoningFields = sourceMessage
             ? Object.fromEntries(['reasoning', 'reasoning_content', 'thinking'].filter(field => typeof sourceMessage[field] === 'string').map(field => [field, sourceMessage[field]]))
@@ -2590,6 +2613,8 @@ async _sendMessageInternal(content, options = {}) {
         max_tokens: workspace.maxTokens || 2048,
         stream: streamMode
       };
+
+      if (streamMode && !usesNativeOllamaApi && provider.id !== 'anthropic') body.stream_options = { include_usage: true };
 
       if (provider.id === 'localai' && !usesNativeOllamaApi) {
         const thinking = workspace.modelGenSettings?.[`localai::${model}`]?.openaiApiThinking;
@@ -2637,7 +2662,7 @@ async _sendMessageInternal(content, options = {}) {
         const validatedTools = self._validateAndFormatTools(tools, toolFormatProviderId);
         if (validatedTools.valid) {
           body.tools = validatedTools.tools;
-          body.tool_choice = 'auto';
+          body.tool_choice = provider.id === 'anthropic' ? { type: 'auto' } : 'auto';
         } else {
           logger.warn({ providerId: provider.id, errors: validatedTools.errors }, '[ChatView] Tool validation failed');
         }
@@ -3062,9 +3087,32 @@ async _sendMessageInternal(content, options = {}) {
         if (parsed.done === true || parsed.type === 'message_stop' || eventName === 'message_stop' || parsed.choices?.[0]?.finish_reason === 'stop') {
           streamHasCompletionMarker = true;
         }
-        if (parsed.usage) {
-          streamState.usage = parsed.usage;
+        // Usage-only final frames have choices: []; preserve cumulative counters
+        // instead of adding snapshots or losing input counts from message_start.
+        responseTiming = { ...responseTiming, ...parsed };
+        const reported = parsed.usage || parsed.message?.usage || parsed.x_groq?.usage ||
+          (parsed.eval_count != null ? parsed : null) ||
+          (parsed.usageMetadata ? parsed : null) ||
+          (parsed['amazon-bedrock-invocationMetrics'] ? parsed : null);
+        if (reported) streamState.usage = { ...(streamState.usage || {}), ...reported };
+        const delta = parsed.choices?.[0]?.delta || parsed.delta || parsed.message || {};
+        if (delta.content || delta.text || delta.thinking || delta.reasoning || delta.reasoning_content ||
+            delta.partial_json || delta.tool_calls?.length || parsed.text || parsed.content_block?.text) generationClock.output();
+        if (parsed.type === 'message_start') return;
+        if (parsed.type === 'content_block_start') {
+          const block = parsed.content_block || {};
+          if (block.type === 'tool_use') mergeToolCallDelta([{ index: parsed.index, id: block.id, type: 'function', function: { name: block.name, arguments: Object.keys(block.input || {}).length ? JSON.stringify(block.input) : '' } }]);
+          else if (block.text) streamState.rawContent += block.text;
+          else if (block.thinking) streamState.reasoning += block.thinking;
+          updateStreamingMessage(); return;
         }
+        if (parsed.type === 'content_block_delta') {
+          if (delta.text) streamState.rawContent += delta.text;
+          if (delta.thinking) streamState.reasoning += delta.thinking;
+          if (delta.partial_json) mergeToolCallDelta([{ index: parsed.index, function: { arguments: delta.partial_json } }]);
+          updateStreamingMessage(); return;
+        }
+        if (parsed.type === 'message_delta') { streamState.finishReason = delta.stop_reason; return; }
 
         if (parsed.choices && parsed.choices[0]) {
           const choice = parsed.choices[0];
@@ -3383,6 +3431,7 @@ async _sendMessageInternal(content, options = {}) {
 
             try {
               const parsed = JSON.parse(data);
+              responseTiming = parsed;
               dlog('PARSED:', hasImages ? '[omitted for image privacy]' : JSON.stringify(parsed).slice(0, 500));
               // OpenAI / LM Studio / OpenAI-compatible API format
               if (parsed.choices && parsed.choices[0]) {
@@ -3442,7 +3491,7 @@ async _sendMessageInternal(content, options = {}) {
                       content: finalContent,
                       toolCalls: finalToolCalls
                     }, 'stream-response');
-                    resolve({ content: finalContent, toolCalls: finalToolCalls, reasoning: reasoning || '', wireReasoning: reasoningOrigin ? wireReasoning : undefined, usage: parsed.usage || null });
+                    resolve({ content: finalContent, toolCalls: finalToolCalls, reasoning: reasoning || '', wireReasoning: reasoningOrigin ? wireReasoning : undefined, usage: parsed.usage || (parsed.eval_count != null || parsed.usageMetadata || parsed.meta?.tokens || parsed['amazon-bedrock-invocationMetrics'] ? parsed : null) });
                   }, 100);
                   return; // Exit early to avoid double resolution
                 }
@@ -3463,7 +3512,7 @@ async _sendMessageInternal(content, options = {}) {
                   content: finalContent,
                   toolCalls: finalToolCalls
                 }, 'stream-response');
-resolve({ content: finalContent, toolCalls: finalToolCalls, reasoning: reasoning || '', wireReasoning: reasoningOrigin ? wireReasoning : undefined, usage: parsed.usage || null });
+resolve({ content: finalContent, toolCalls: finalToolCalls, reasoning: reasoning || '', wireReasoning: reasoningOrigin ? wireReasoning : undefined, usage: parsed.usage || (parsed.eval_count != null || parsed.usageMetadata || parsed.meta?.tokens || parsed['amazon-bedrock-invocationMetrics'] ? parsed : null) });
                 // Ollama format (also supports tool_calls since v0.3)
               } else if (parsed.message) {
                 const omsg = parsed.message;
@@ -3519,7 +3568,7 @@ resolve({ content: finalContent, toolCalls: finalToolCalls, reasoning: reasoning
                       content: finalContent,
                       toolCalls: finalToolCalls
                     }, 'stream-response');
-                    resolve({ content: finalContent, toolCalls: finalToolCalls, reasoning: reasoning || '', usage: parsed.usage || null });
+                    resolve({ content: finalContent, toolCalls: finalToolCalls, reasoning: reasoning || '', usage: parsed.usage || (parsed.eval_count != null || parsed.usageMetadata || parsed.meta?.tokens || parsed['amazon-bedrock-invocationMetrics'] ? parsed : null) });
                   }, 100);
                   return; // Exit early to avoid double resolution
                 }
@@ -3540,7 +3589,7 @@ resolve({ content: finalContent, toolCalls: finalToolCalls, reasoning: reasoning
                   content: finalContent,
                   toolCalls: finalToolCalls
                 }, 'stream-response');
-resolve({ content: finalContent, toolCalls: finalToolCalls, reasoning: reasoning || '', usage: parsed.usage || null });
+resolve({ content: finalContent, toolCalls: finalToolCalls, reasoning: reasoning || '', usage: parsed.usage || (parsed.eval_count != null || parsed.usageMetadata || parsed.meta?.tokens || parsed['amazon-bedrock-invocationMetrics'] ? parsed : null) });
               // Anthropic format
               } else if (parsed.content && Array.isArray(parsed.content)) {
                 const text = parsed.content.map(c => c.text || '').join('');
@@ -3571,7 +3620,7 @@ resolve({ content: finalContent, toolCalls: finalToolCalls, reasoning: reasoning
                   content: finalText,
                   toolCalls: []
                 }, 'stream-response');
-resolve({ content: finalText, toolCalls: [], reasoning: finalReasoning || '', usage: parsed.usage || null });
+resolve({ content: finalText, toolCalls: [], reasoning: finalReasoning || '', usage: parsed.usage || (parsed.eval_count != null || parsed.usageMetadata || parsed.meta?.tokens || parsed['amazon-bedrock-invocationMetrics'] ? parsed : null) });
               } else {
                 // Stream log: unrecognized format error
                 streamLogger.error({
@@ -3739,6 +3788,7 @@ resolve({ content: finalText, toolCalls: [], reasoning: finalReasoning || '', us
         capturedReasoning = response.reasoning;
       }
       lastWireReasoning = response.wireReasoning;
+      lastResponseMetrics = response.responseMetrics;
       usageSamples.push(usageMeter.createSample({
         providerId: provider.id,
         input: msgs,
@@ -3804,6 +3854,7 @@ dlog('starting agenticLoop | enableTools:', enableTools, '| useReact:', useReact
       wireReasoning: lastWireReasoning,
       wireReasoningOrigin: reasoningOrigin,
        toolCalls,
+       responseMetrics: lastResponseMetrics,
        outputTokens: aggregateUsage.outputTokens || 0,
        inputTokens: aggregateUsage.inputTokens || 0
      };

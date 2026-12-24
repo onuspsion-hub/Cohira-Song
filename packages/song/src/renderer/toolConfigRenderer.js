@@ -311,7 +311,7 @@ if (detailStopBtn) {
       if (res.success) {
         setStatus(`■ Stopped "${selectedToolId}".`, 'ok');
       } else {
-        setStatus(`Stop failed: ${res.error}`, 'error');
+        setStatus(`Stop failed: ${res.error?.message || res.error || 'Unknown error'}`, 'error');
       }
       await loadTools();
     } catch (err) {

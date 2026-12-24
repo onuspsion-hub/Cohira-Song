@@ -489,7 +489,8 @@ class JsonRpcManager extends EventEmitter {
    * @param {Object} args
    * @returns {{success: boolean, result?: string, error?: string}}
    */
-  async executeTool(endpointId, methodName, args) {
+  async executeTool(endpointId, methodName, args, options = {}) {
+    options.signal?.throwIfAborted();
     // Resolve sanitized endpointId back to original (e.g., Twx_Proxy → Twx Proxy)
     let originalEndpointId = endpointId;
     for (const [key] of this._configs.entries()) {
@@ -518,13 +519,14 @@ class JsonRpcManager extends EventEmitter {
     try {
       // Route subscribe/unsubscribe through WebSocket subscription lifecycle
       if (originalName.toLowerCase().includes('subscribe')) {
-        return await this.subscribe(originalEndpointId, originalName, args);
+        return await this.subscribe(originalEndpointId, originalName, args, options);
       }
       if (originalName.toLowerCase().includes('unsubscribe')) {
-        return await this.unsubscribe(originalEndpointId, originalName);
+        return await this.unsubscribe(originalEndpointId, originalName, options);
       }
 
-      const result = await this._callJsonRpc(config, originalName, args);
+      const result = await this._callJsonRpc(config, originalName, args, options);
+      options.signal?.throwIfAborted();
       if (!result.success) {
         return { success: false, error: result.error };
       }
@@ -556,6 +558,7 @@ class JsonRpcManager extends EventEmitter {
 
       return { success: true, result: output };
     } catch (err) {
+      options.signal?.throwIfAborted();
       logger.error({ endpointId, methodName, err: err.message }, '[JsonRpcManager] Tool execution failed');
       return { success: false, error: err.message };
     }
@@ -599,7 +602,8 @@ class JsonRpcManager extends EventEmitter {
    * @param {Object} params
    * @returns {{success: boolean, result?: any, error?: string}}
    */
-  async _callJsonRpc(config, method, params) {
+  async _callJsonRpc(config, method, params, options = {}) {
+    options.signal?.throwIfAborted();
     const url = config.url;
     const id = Math.random().toString(36).slice(2) + Date.now().toString(36);
 
@@ -625,7 +629,7 @@ class JsonRpcManager extends EventEmitter {
       method: 'POST',
       headers,
       body,
-      signal: AbortSignal.timeout(30000)
+      signal: options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(30000)]) : AbortSignal.timeout(30000)
     });
 
     if (!response.ok) {
@@ -726,7 +730,8 @@ class JsonRpcManager extends EventEmitter {
    * @param {Object} params - Subscription parameters
    * @returns {{success: boolean, error?: string}}
    */
-  async subscribe(endpointId, method, params) {
+  async subscribe(endpointId, method, params, options = {}) {
+    options.signal?.throwIfAborted();
     const config = this._configs.get(endpointId);
     if (!config) {
       return { success: false, error: `Endpoint "${endpointId}" not found` };
@@ -738,12 +743,13 @@ class JsonRpcManager extends EventEmitter {
       // Wait briefly for connection
       await new Promise(resolve => setTimeout(resolve, 500));
     }
+    options.signal?.throwIfAborted();
 
     const ws = this._wsConnections.get(endpointId);
     if (!ws || ws.readyState !== WebSocket.OPEN) {
       // Fall back to HTTP POST for subscription
       logger.info({ endpointId, method }, '[JsonRpcManager] Subscribing via HTTP (no WebSocket)');
-      const result = await this._callJsonRpc(config, method, params);
+      const result = await this._callJsonRpc(config, method, params, options);
       if (result.success) {
         // Track subscription even for HTTP
         if (!this._subscriptions.has(endpointId)) {
@@ -763,8 +769,15 @@ class JsonRpcManager extends EventEmitter {
       id
     });
 
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
+      const cleanup = () => {
+        clearTimeout(timeout);
+        ws.removeListener('message', handler);
+        options.signal?.removeEventListener('abort', abort);
+      };
+      const abort = () => { cleanup(); reject(options.signal.reason); };
       const timeout = setTimeout(() => {
+        cleanup();
         resolve({ success: false, error: 'Subscription request timed out' });
       }, 10000);
 
@@ -772,8 +785,7 @@ class JsonRpcManager extends EventEmitter {
         try {
           const msg = JSON.parse(data.toString());
           if (msg.id === id) {
-            clearTimeout(timeout);
-            ws.removeListener('message', handler);
+            cleanup();
             if (msg.error) {
               resolve({ success: false, error: `JSON-RPC error ${msg.error.code}: ${msg.error.message}` });
             } else {
@@ -790,6 +802,7 @@ class JsonRpcManager extends EventEmitter {
       };
 
       ws.on('message', handler);
+      options.signal?.addEventListener('abort', abort, { once: true });
       ws.send(request);
     });
   }
@@ -800,7 +813,8 @@ class JsonRpcManager extends EventEmitter {
    * @param {string} method
    * @returns {{success: boolean, error?: string}}
    */
-  async unsubscribe(endpointId, method) {
+  async unsubscribe(endpointId, method, options = {}) {
+    options.signal?.throwIfAborted();
     const config = this._configs.get(endpointId);
     if (!config) {
       return { success: false, error: `Endpoint "${endpointId}" not found` };
@@ -821,7 +835,7 @@ class JsonRpcManager extends EventEmitter {
         id
       }));
     } else {
-      await this._callJsonRpc(config, method, {});
+      await this._callJsonRpc(config, method, {}, options);
     }
 
     logger.info({ endpointId, method }, '[JsonRpcManager] Unsubscribed');

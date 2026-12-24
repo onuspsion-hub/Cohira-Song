@@ -178,9 +178,11 @@ async function listModels(providerId) {
     throw wrap(new Error(`Provider not found: ${providerId}`), codes.PROVIDER_NOT_FOUND, { providerId });
   }
 
-  // Codex SDK: static model list, no REST API fetch.
+  // Query the authenticated Codex runtime on each refresh.
   if (provider.apiFormat === 'codex-sdk') {
-    return provider.models;
+    const models = await require('./codexAdapter').listAvailableModels(provider);
+    provider.models = models;
+    return models;
   }
 
   // Cohira-managed local inference starts on demand when a chat is sent.

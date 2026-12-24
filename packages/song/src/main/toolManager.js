@@ -7,7 +7,7 @@
 // ============================================
 
 const { BrowserWindow, ipcMain } = require('electron');
-const { spawn } = require('child_process');
+const { spawnManagedProcess, stopManagedProcess } = require('./processLifecycle');
 const http = require('http');
 const net = require('net');
 const fs = require('fs');
@@ -20,6 +20,7 @@ const { codes, result, wrap } = require('./errorCodes');
 const pluginManager = require('./pluginManager');
 const { assertSenderRole } = require('./ipcAuth');
 const jsonRpcManager = require('./jsonRpcManager');
+const pendingStops = new Map();
 
 // ============================================================================
 // TOOL LIST & QUERY
@@ -289,7 +290,8 @@ function buildLaunchEnvironment(svc, assignedPort) {
 async function handleLaunch(toolId) {
   const svc = globalStore.getService(toolId);
   if (!svc) return result(codes.TOOL_NOT_FOUND, 'Tool not found', { toolId });
-  if (!svc.launchCommand) return result(codes.TOOL_LAUNCH_FAILED, 'No launch command configured', { toolId });
+  if (!svc.launchCommand && !svc.manifest?.command) return result(codes.TOOL_LAUNCH_FAILED, 'No launch command configured', { toolId });
+  if (pendingStops.has(toolId)) return result(codes.TOOL_LAUNCH_FAILED, 'The tool is still stopping. Wait for it to stop before starting it again.', { toolId });
 
   // Ensure port is assigned before launching
   const assignedPort = globalStore.getOrAssignPort(toolId);
@@ -301,7 +303,7 @@ async function handleLaunch(toolId) {
 
   // Already tracked and alive → just (re)connect and mark running.
   const existingProc = globalStore.getProcess(toolId);
-  if (existingProc && existingProc.exitCode === null) {
+  if (existingProc && existingProc.exitCode === null && existingProc.signalCode == null) {
     logger.info({ toolId, pid: existingProc.pid }, '[ToolManager] Tool already running — connecting instead of respawning');
     _markToolRunning(toolId);
     return { success: true, alreadyRunning: true };
@@ -324,8 +326,9 @@ async function handleLaunch(toolId) {
   ipcSync.setToolStatus(toolId, 'launching');
   stateManager.saveServices();
 
-  const parts = svc.launchCommand.match(/(?:[^\s"\']+|"[^"]*"|\'[^\']*\')+/g) || [];
-  const [cmd, ...args] = parts.map(p => p.replace(/^["\']|["\']$/g, ''));
+  const parts = svc.launchCommand ? (svc.launchCommand.match(/(?:[^\s"\']+|"[^"]*"|\'[^\']*\')+/g) || []).map(p => p.replace(/^["\']|["\']$/g, ''))
+    : [svc.manifest.command, ...(svc.manifest.args || [])];
+  const [cmd, ...args] = parts;
   
   let env;
   try {
@@ -336,14 +339,14 @@ async function handleLaunch(toolId) {
   }
 
   const opts = {
-    cwd: svc.workingDir || undefined,
+    cwd: svc.workingDir || svc.manifest?.cwd || undefined,
     stdio: 'pipe',
     env,
   };
 
   let proc;
   try {
-    proc = spawn(cmd, args, opts);
+    proc = spawnManagedProcess(cmd, args, opts);
   } catch (err) {
     const tlog = childLogger({ toolId });
     tlog.error({ err: err.message }, 'Spawn failed');
@@ -358,12 +361,13 @@ async function handleLaunch(toolId) {
 
   // For webview tools, poll the HTTP server until it responds before marking "running".
   // This replaces the blind 1.5s wait with actual readiness detection.
+  let startTimer;
   if (svc.type === 'webview' && svc.uiUrl) {
     _waitForWebServer(toolId, proc, svc.uiUrl, assignedPort);
   } else {
     // Native/bridge tools: mark running after brief startup window
-    const startTimer = setTimeout(() => {
-      if (globalStore.getProcess(toolId) === proc && proc.exitCode === null) {
+    startTimer = setTimeout(() => {
+      if (globalStore.getProcess(toolId) === proc && proc.exitCode === null && proc.signalCode == null && !pendingStops.has(toolId)) {
         ipcSync.setToolStatus(toolId, 'running');
         stateManager.saveServices();
         BrowserWindow.getAllWindows().forEach(w => {
@@ -373,36 +377,37 @@ async function handleLaunch(toolId) {
         _connectToolMcpServers(toolId);
       }
     }, 1500);
-
-    proc.on('error', (err) => {
-      clearTimeout(startTimer);
-      const tlog = childLogger({ toolId });
-      tlog.error({ err: err.message }, 'Spawn error');
-      globalStore.removeProcess(toolId);
-      ipcSync.setToolStatus(toolId, 'error');
-      stateManager.saveServices();
-      _disconnectToolEndpoint(toolId);
-      _disconnectToolMcpServers(toolId);
-      BrowserWindow.getAllWindows().forEach(w => {
-        if (!w.isDestroyed()) w.webContents.send('tool:stopped', { toolId, code: null, error: err.message });
-      });
-    });
-
-    proc.on('exit', (code) => {
-      clearTimeout(startTimer);
-      const tlog = childLogger({ toolId });
-      tlog.info({ code }, 'Process exited');
-      globalStore.removeProcess(toolId);
-      ipcSync.setToolStatus(toolId, 'stopped');
-      stateManager.saveServices();
-      _disconnectToolEndpoint(toolId);
-      _disconnectToolMcpServers(toolId);
-      BrowserWindow.getAllWindows().forEach(w => {
-        if (!w.isDestroyed()) w.webContents.send('tool:stopped', { toolId, code });
-      });
-    });
   }
 
+  proc.on('error', (err) => {
+    clearTimeout(startTimer);
+    if (globalStore.getProcess(toolId) !== proc) return;
+    const tlog = childLogger({ toolId });
+    tlog.error({ err: err.message }, 'Spawn error');
+    globalStore.removeProcess(toolId);
+    ipcSync.setToolStatus(toolId, 'error');
+    stateManager.saveServices();
+    _disconnectToolEndpoint(toolId);
+    _disconnectToolMcpServers(toolId);
+    BrowserWindow.getAllWindows().forEach(w => {
+      if (!w.isDestroyed()) w.webContents.send('tool:stopped', { toolId, code: null, error: err.message });
+    });
+  });
+
+  proc.on('exit', (code) => {
+    clearTimeout(startTimer);
+    if (globalStore.getProcess(toolId) !== proc || pendingStops.has(toolId)) return;
+    const tlog = childLogger({ toolId });
+    tlog.info({ code }, 'Process exited');
+    globalStore.removeProcess(toolId);
+    ipcSync.setToolStatus(toolId, 'stopped');
+    stateManager.saveServices();
+    _disconnectToolEndpoint(toolId);
+    _disconnectToolMcpServers(toolId);
+    BrowserWindow.getAllWindows().forEach(w => {
+      if (!w.isDestroyed()) w.webContents.send('tool:stopped', { toolId, code });
+    });
+  });
   return { success: true };
 }
 
@@ -420,6 +425,7 @@ function _waitForWebServer(toolId, proc, uiUrl, port) {
   const startTime = Date.now();
 
   const poll = () => {
+    if (globalStore.getProcess(toolId) !== proc || pendingStops.has(toolId)) return;
     // Check if process died
     if (proc.exitCode !== null) {
       logger.warn({ toolId, exitCode: proc.exitCode }, '[ToolManager] Web tool process exited before server ready');
@@ -435,6 +441,8 @@ function _waitForWebServer(toolId, proc, uiUrl, port) {
 
     // HEAD request to check readiness
     const req = http.request(uiUrl, { method: 'HEAD', timeout: 2000 }, (res) => {
+      res.resume();
+      if (globalStore.getProcess(toolId) !== proc || pendingStops.has(toolId)) return;
       // Any response (even 404) means the server is listening
       logger.info({ toolId, uiUrl, status: res.statusCode }, '[ToolManager] Web server responded');
       _markToolRunning(toolId);
@@ -541,43 +549,56 @@ function _disconnectToolEndpoint(toolId) {
 /**
  * Handle stopping a tool
  */
-function handleStop(toolId) {
+async function stopToolProcess(toolId) {
+  const svc = globalStore.getService(toolId);
+  if (!svc) return result(codes.TOOL_NOT_FOUND, 'Tool not found', { toolId });
   const proc = globalStore.getProcess(toolId);
   if (!proc) {
-    // Not tracked — already exited or never started. Sync status to stopped
-    // so the UI can start it again and return success.
+    if (await _isPortListening(svc.port)) {
+      return result(codes.TOOL_STOP_FAILED, 'The tool is running outside this Song session. Song does not own that process and cannot safely stop it. Stop it in the application or terminal that launched it.', { toolId, port: svc.port });
+    }
     ipcSync.setToolStatus(toolId, 'stopped');
     stateManager.saveServices();
     _disconnectToolEndpoint(toolId);
     _disconnectToolMcpServers(toolId);
-    return { success: true };
+    BrowserWindow.getAllWindows().forEach(w => {
+      if (!w.isDestroyed()) w.webContents.send('tool:stopped', { toolId, code: null });
+    });
+    return { success: true, alreadyStopped: true };
   }
 
   const tlog = childLogger({ toolId });
   tlog.info({ pid: proc.pid }, 'Stopping tool');
 
   try {
-    proc.kill('SIGTERM');
+    ipcSync.setToolStatus(toolId, 'stopping');
+    stateManager.saveServices();
+    await stopManagedProcess(proc);
   } catch (err) {
-    tlog.error({ err: err.message }, 'SIGTERM failed');
+    tlog.error({ err: err.message, pid: proc.pid }, 'Tool stop failed');
+    ipcSync.setToolStatus(toolId, 'error');
+    stateManager.saveServices();
     return result(codes.TOOL_STOP_FAILED, err.message, { toolId });
   }
 
-  // Force-kill fallback
-  const killTimer = setTimeout(() => {
-    if (globalStore.getProcess(toolId) === proc && proc.exitCode === null) {
-      tlog.warn({ pid: proc.pid }, 'Force killing tool');
-      try { proc.kill('SIGKILL'); } catch (_) {}
-    }
-  }, 5000);
-
-  proc.once('exit', () => {
-    clearTimeout(killTimer);
-    _disconnectToolEndpoint(toolId);
-    _disconnectToolMcpServers(toolId);
+  if (globalStore.getProcess(toolId) === proc) globalStore.removeProcess(toolId);
+  ipcSync.setToolStatus(toolId, 'stopped');
+  stateManager.saveServices();
+  _disconnectToolEndpoint(toolId);
+  _disconnectToolMcpServers(toolId);
+  BrowserWindow.getAllWindows().forEach(w => {
+    if (!w.isDestroyed()) w.webContents.send('tool:stopped', { toolId, code: proc.exitCode });
   });
-
+  tlog.info({ pid: proc.pid }, 'Tool process tree stopped');
   return { success: true };
+}
+
+async function handleStop(toolId) {
+  if (pendingStops.has(toolId)) return pendingStops.get(toolId);
+  const operation = stopToolProcess(toolId);
+  pendingStops.set(toolId, operation);
+  try { return await operation; }
+  finally { pendingStops.delete(toolId); }
 }
 
 // ============================================================================

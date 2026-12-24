@@ -533,7 +533,8 @@ async function launchTool(toolId) {
 
 async function stopTool(toolId) {
   try {
-    await window.songApi.stopTool(toolId);
+    const stopped = await window.songApi.stopTool(toolId);
+    if (!stopped?.success) throw new Error(stopped?.error?.message || stopped?.error || 'Tool stop failed');
     showStatus('Tool stopped', 'success');
     await loadExternalTools();
   } catch (error) {

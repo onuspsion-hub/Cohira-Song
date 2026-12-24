@@ -348,7 +348,6 @@ export const PROVIDER_DEFINITIONS: readonly ProviderDefinition[] = [
     requiresApiKey: false,
     supportsStreaming: false,
     supportsToolCalls: true,
-    defaultModels: ['gpt-5.5', 'gpt-5.4', 'gpt-5.4-mini', 'gpt-5.3-codex-spark'],
   },
   {
     id: 'custom',

@@ -121,6 +121,7 @@ export class OpenAIProvider extends BaseProvider {
       temperature: opts.temperature ?? 0.7,
       stream: opts.stream ?? false,
     };
+    if (opts.stream) body.stream_options = { include_usage: true };
     if (opts.maxTokens !== undefined) body.max_tokens = opts.maxTokens;
     if (opts.topP !== undefined) body.top_p = opts.topP;
     if (opts.stop?.length) body.stop = opts.stop;

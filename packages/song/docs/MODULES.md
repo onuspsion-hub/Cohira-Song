@@ -284,7 +284,7 @@ Local @openai/codex-sdk wrapper.
 
 **Exports:**
 ```javascript
-DEFAULT_CODEX_MODELS, callCodexProvider, createThread,
+listAvailableModels, callCodexProvider, createThread,
 resumeThread, getOrCreateThread, getThreadId, …
 ```
 

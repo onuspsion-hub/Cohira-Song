@@ -5,25 +5,32 @@
 
 /**
  * Format a tokens-per-second label from message metadata.
- * Prefers the precomputed `tps` value; otherwise derives it from
- * `outputTokens` (or the estimated `tokens`) divided by `duration` (ms).
+ * Uses per-call generated tokens and generation-only timing. Estimates are
+ * explicitly labeled; request/loading/tool time is never a timing fallback.
  * @param {Object} [metadata={}] - Assistant message metadata.
  * @returns {string} A "X.X tok/s" label, or empty string if unavailable.
  */
 function formatTpsLabel(metadata = {}) {
-  if (!metadata) return '';
-  let tps = Number(metadata.tps);
-  if (!(tps > 0)) {
-    const tokens = Number(metadata.outputTokens) > 0
-      ? Number(metadata.outputTokens)
-      : Number(metadata.tokens);
-    const durationMs = Number(metadata.duration);
-    if (tokens > 0 && durationMs > 0) {
-      tps = tokens / (durationMs / 1000);
-    }
-  }
-  if (!(tps > 0)) return '';
-  return `${tps.toFixed(1)} tok/s`;
+  if (!metadata || metadata.generatedTokens == null || !Number.isFinite(Number(metadata.generatedTokens))) return '';
+  const count = Number(metadata.generatedTokens);
+  if (count < 0) return '';
+  const tps = Number(metadata.tps);
+  const estimated = metadata.tokenUsageEstimated === true ? ' (est)' : '';
+  return `${count} tokens` + (tps > 0 ? ` · ${tps.toFixed(1)} tok/s${estimated}` : estimated);
+
+}
+
+// Share the same footer for live replies, restored history and paged history.
+// These values come from the completed response's saved metrics.
+function appendResponseMetrics(timeElement, metadata = {}) {
+  if (!timeElement) return;
+  timeElement.querySelector?.('.msg-tps')?.remove();
+  const label = formatTpsLabel(metadata);
+  if (!label) return;
+  const stats = document.createElement('span');
+  stats.className = 'msg-tps';
+  stats.textContent = ` · ${label}`;
+  timeElement.appendChild(stats);
 }
 
 /**
@@ -189,13 +196,7 @@ function appendMessage(role, content, reasoning = null, _toolCallFlag = false, t
 
   // TPS label for assistant messages (when token/duration metadata is present)
   if (role === 'assistant') {
-    const tpsLabel = formatTpsLabel(metadata);
-    if (tpsLabel) {
-      const tpsEl = document.createElement('span');
-      tpsEl.className = 'msg-tps';
-      tpsEl.textContent = ` · ${tpsLabel}`;
-      time.appendChild(tpsEl);
-    }
+    appendResponseMetrics(time, metadata);
   }
 
   wrap.appendChild(bubble);
@@ -343,6 +344,7 @@ async function loadWorkspaceHistory(workspaceId, loadMore = false) {
         
         // Build metadata: history stores attachment fields at top level, live messages nest them.
         let meta = {
+          ...Object.fromEntries(['generatedTokens', 'tokenUsageEstimated', 'generationDuration', 'throughputSource', 'generatedTokenScope', 'tps'].filter(k => msg[k] !== undefined).map(k => [k, msg[k]])),
           ...(msg.metadata || {}),
           ...(msg.imageAttachments ? { imageAttachments: msg.imageAttachments } : {}),
           ...(msg.documentAttachments ? { documentAttachments: msg.documentAttachments } : {}),
@@ -450,6 +452,8 @@ function createMessageElement(role, content, reasoning, timestamp, metadata = {}
   const time = document.createElement('div');
   time.className = 'msg-time';
   time.textContent = timeStr;
+
+  if (role === 'assistant') appendResponseMetrics(time, metadata);
 
   wrap.appendChild(bubble);
   wrap.appendChild(time);

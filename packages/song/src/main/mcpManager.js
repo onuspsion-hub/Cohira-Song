@@ -613,7 +613,8 @@ class McpManager extends EventEmitter {
    * @param {Object} args - Tool arguments
    * @returns {Promise<{success: boolean, result?: any, error?: string}>}
    */
-  async executeTool(serverId, toolName, args) {
+  async executeTool(serverId, toolName, args, options = {}) {
+    options.signal?.throwIfAborted();
     const conn = this._connections.get(serverId);
     if (!conn || !conn.client) {
       return { success: false, error: `Server "${serverId}" is not connected` };
@@ -625,7 +626,8 @@ class McpManager extends EventEmitter {
       const result = await conn.client.callTool({
         name: toolName,
         arguments: args
-      });
+      }, undefined, { signal: options.signal });
+      options.signal?.throwIfAborted();
 
       logger.debug({ serverId, toolName }, '[McpManager] Tool executed successfully');
 
@@ -644,6 +646,7 @@ class McpManager extends EventEmitter {
 
       return { success: true, result: output };
     } catch (err) {
+      options.signal?.throwIfAborted();
       logger.error({ serverId, toolName, err: err.message }, '[McpManager] Tool execution failed');
       return { success: false, error: err.message };
     }

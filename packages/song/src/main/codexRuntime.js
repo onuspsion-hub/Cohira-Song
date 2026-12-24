@@ -7,14 +7,14 @@ const { createWriteStream } = require('node:fs');
 const tar = require('tar');
 
 // These are the platform variants pinned by the Codex SDK in pnpm-lock.yaml.
-const version = '0.139.0';
+const version = '0.180.0';
 const runtimes = {
-  'darwin-arm64': ['aarch64-apple-darwin', 'o+0ZKWwgDFMMLO7rwinzO0PQsgK+Vme1pMN2GeAxsX29ZgGZcyPICfpJbeGSUO1mb2a36Skjx6nfdRnxMY0r7w=='],
-  'darwin-x64': ['x86_64-apple-darwin', '9gkBWzu6DB2rqU4DbpxD3DE5bofGpsK46Lp0h0I+bKWc2IIcxvSi8K2utKmBLoJCbKrn4JQu7dFNGRqEfENung=='],
-  'linux-arm64': ['aarch64-unknown-linux-musl', 'tBQE5lZciRHeWZGuURgjP9S717MvTIpQMc593+DNxY2LQxozkngOkzFSQd1+/UmQKGrCqdFLu5irIwPXpSZyEw=='],
-  'linux-x64': ['x86_64-unknown-linux-musl', '14UgzDS+X4crkvdt6S02A/ZZOrS8ZyWiuTRpguCtnhNamb7unSuDxy86BWgpAl3sqiTaN2CP8VLyp2ohQ8Nbzw=='],
-  'win32-arm64': ['aarch64-pc-windows-msvc', 'nlwRjsYotH1Rtqu/Q0VwQbIeO2UX1mkHK84Ov9qn/hl29QqqoBtno0tRyqIPbkXFIVQuWiAYXlV3ugLwH5fTrQ=='],
-  'win32-x64': ['x86_64-pc-windows-msvc', 'lQrVLNz+90wdvWVNFDvCkHQRiAK9ZllmkTka3c8eqSDqdJk35Gpgppfv9Xtw5M2ZBtTq0sBdWBiCMyzGDBSpmQ==']
+  'darwin-arm64': ['aarch64-apple-darwin', '19IG8fNGmwNPqdkP9EusfDJKCP1iexr+WqpgUMSBD5fSstK25p4G+g4w43G1Mlu286PI+nFEDWyA1bjVSTxAJA=='],
+  'darwin-x64': ['x86_64-apple-darwin', 'ActayWiZ1sOVQCZkZEMFzRB5eEYi8Baiesav+QLZSkwjH8ZTPMRVVM/9mRkHRXv0LYdsjYrEr8okKSPNiqmHCA=='],
+  'linux-arm64': ['aarch64-unknown-linux-musl', '8biBqj5XLrjfB1PKB5/WlZjKUGhQ8koRBVi5CIRwg97ZXlcd039vizJ3gOfr/3z/0sUaI+9Rx8GVEtS+fsQ5sA=='],
+  'linux-x64': ['x86_64-unknown-linux-musl', 'J4NDVus5omTCK+onN+a8KFUcXmP2ddc3FB/FPikrGQfIU5eJyMZ/5gu5bvp49+9pbbvx2YwO6VDMqmT+arcyQg=='],
+  'win32-arm64': ['aarch64-pc-windows-msvc', 'Xgm/yL/aXoyP3AGMPKCGf7n0MK6svAjEr9KZCjodbGnhESTLEpxgw13Qotc4swycbqmRVLOTMvArq/jrVOFbcw=='],
+  'win32-x64': ['x86_64-pc-windows-msvc', 'd2lvL89PG2IqUOoF66EeGOUP9swhXcXDrjcEUqf0oEwa6jUWbGGpi6pnZWugr4UsqsHNcPgMlA5JnHINRH6g0Q==']
 };
 
 let pendingInstall;
@@ -62,8 +62,16 @@ async function installRuntime(root) {
       await fs.rename(unpacked, destination);
     } catch (error) {
       // A second Song process may have published the verified runtime first.
-      if (!['EEXIST', 'ENOTEMPTY', 'EPERM'].includes(error.code) ||
-          !await fs.stat(executable).then(stat => stat.isFile(), () => false)) throw error;
+      if (!['EEXIST', 'ENOTEMPTY', 'EPERM'].includes(error.code)) throw error;
+      if (!await fs.stat(executable).then(stat => stat.isFile(), () => false)) {
+        // An interrupted installation can leave directories without a binary.
+        // Move that incomplete cache aside before publishing the verified one.
+        await fs.rename(destination, path.join(work, 'incomplete-runtime'));
+        try { await fs.rename(unpacked, destination); }
+        catch (publishError) {
+          if (!await fs.stat(executable).then(stat => stat.isFile(), () => false)) throw publishError;
+        }
+      }
     }
     return executable;
   } finally {
@@ -82,4 +90,4 @@ function ensureCodexRuntime(provider = {}) {
   return pendingInstall;
 }
 
-module.exports = { ensureCodexRuntime };
+module.exports = { ensureCodexRuntime, CODEX_RUNTIME_VERSION: version };

@@ -153,6 +153,7 @@ const DEFAULT_LOCAL_MODEL_ROOT = '~/.cache';
 const GEN_SETTING_FIELDS = ['temperature', 'maxTokens', 'numCtx', 'topP', 'topK', 'frequencyPenalty', 'presencePenalty'];
 let openaiApiThinkingRefreshToken = 0;
 let openaiApiThinkingSaving = false;
+let configModelListLoadToken = 0;
 
 function modelGenSettings(workspace = getCurrentWorkspace()) {
   return (workspace && typeof workspace.modelGenSettings === 'object' && workspace.modelGenSettings)
@@ -1175,9 +1176,6 @@ async function selectProvider(providerId, options = {}) {
     if (workspace && activeSlot) {
       const providerChanged = activeSlot.provider !== providerId;
       activeSlot.provider = providerId;
-      if (providerChanged) {
-        activeSlot.model = '';
-      }
       syncWorkspaceFromActiveSlot(workspace);
       renderModelSlots();
       renderWorkspaceList();
@@ -1268,6 +1266,9 @@ async function saveProviderSettings() {
 
 async function loadModels(providerId) {
   if (!providerId) return false;
+  const token = ++configModelListLoadToken;
+  const loadingWorkspaceId = currentWorkspaceId;
+  const isCurrent = () => token === configModelListLoadToken && currentProvider === providerId && currentWorkspaceId === loadingWorkspaceId;
   
   console.log('[Config] Loading models for provider:', providerId);
   clearModelTestStatus();
@@ -1281,6 +1282,7 @@ async function loadModels(providerId) {
     const configuredModel = workspace?.localInferenceModel || workspace?.model || '';
     try {
       const result = await window.songApi.listLocalModels({ roots: configuredLocalModelRoots() });
+      if (!isCurrent()) return false;
       if (result && result.success === false) {
         const errorMsg = formatConfigError(result.error);
         select.innerHTML = '<option value="">No local models loaded</option>';
@@ -1319,6 +1321,7 @@ async function loadModels(providerId) {
 
       return true;
     } catch (error) {
+      if (!isCurrent()) return false;
       select.innerHTML = '<option value="">No local models loaded</option>';
       select.disabled = false;
       showStatus(`Failed to scan local models: ${formatConfigError(error)}`, 'error');
@@ -1331,6 +1334,7 @@ async function loadModels(providerId) {
   
   try {
     const result = await window.songApi.listModels(providerId);
+    if (!isCurrent()) return false;
     console.log('[Config] Model list result for', providerId, ':', result);
     
     // Check if the result indicates an error
@@ -1361,11 +1365,22 @@ async function loadModels(providerId) {
     console.log('[Config] Model select options after loading:', Array.from(select.options).map(opt => ({value: opt.value, text: opt.textContent})));
     
     select.disabled = false;
-    setModelSelectValue(getActiveModelSlot()?.model || '');
+    const workspace = getCurrentWorkspace();
+    const slot = getActiveModelSlot(workspace);
+    const selected = slot?.model || '';
+    const available = models.some(model => (typeof model === 'string' ? model : model.id || model.name) === selected);
+    if (selected && !available && slot) {
+      slot.model = '';
+      syncWorkspaceFromActiveSlot(workspace);
+      await persistModelSlots(workspace);
+      if (!isCurrent()) return false;
+    }
+    setModelSelectValue(available ? selected : '');
     renderModelSlots();
     updateModelSummary(getCurrentWorkspace());
     return true;
   } catch (error) {
+    if (!isCurrent()) return false;
     console.error('[Configuration] Failed to load models:', error);
     select.innerHTML = '<option value="">No models loaded</option>';
     select.disabled = false;

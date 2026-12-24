@@ -118,10 +118,8 @@ function setupIpcListeners() {
       const tool = (window._lastToolList || []).find(t => t.toolId === toolId);
       if (toolId === activeToolId) {
         window._nativeToolEmbedded = false;
-      }
-      updateStartStopButtons(tool || null, error ? 'error' : 'stopped', window._nativeToolEmbedded);
-      // Clear the WebContentsView if the stopped tool is the active one
-      if (toolId === activeToolId) {
+        updateStartStopButtons(tool || null, error ? 'error' : 'stopped', window._nativeToolEmbedded);
+        // A different tool stopping must not change this tool's controls.
         showPlaceholder();
       }
     });
@@ -365,7 +363,7 @@ function setupIpcListeners() {
       });
       
       // Finalize the streaming assistant bubble
-      finalizeStreamingAssistantBubble(data.messageId, data.content, data.reasoning);
+      finalizeStreamingAssistantBubble(data.messageId, data.content, data.reasoning, data.responseMetrics);
     });
   }
 
