@@ -14,6 +14,7 @@
       <span id="doc-meta" class="doc-meta"></span>
       <div class="topbar-actions">
         <button id="btn-new" class="btn" title="Create a new document">New</button>
+        <button id="btn-open" class="btn" title="Open a file from disk">Open</button>
         <button id="btn-save" class="btn primary" title="Save to the bound file">Save</button>
         <button id="btn-notify" class="btn" title="Let the AI react to my edits">Notify AI: off</button>
         <span id="status" class="status"></span>
@@ -45,6 +46,34 @@
       <span id="sb-ver" class="sb-item"></span>
       <span id="sb-ai" class="sb-item"></span>
     </footer>
+  </div>
+
+  <!-- Open dialog: browse the filesystem served by the tool's own /api/browse -->
+  <div id="open-dialog" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="open-title">
+    <div class="modal-box">
+      <header class="modal-head">
+        <span id="open-title">Open file</span>
+        <button id="open-close" class="icon-btn" title="Close">✕</button>
+      </header>
+
+      <div class="open-path">
+        <button id="open-up" class="btn" title="Parent directory">↑</button>
+        <input id="open-path-input" class="input" type="text" spellcheck="false"
+               placeholder="Type a path and press Enter">
+        <button id="open-go" class="btn" title="Go to this path">Go</button>
+      </div>
+
+      <ul id="open-list" class="open-list"></ul>
+      <div id="open-empty" class="empty hidden">Nothing here.</div>
+
+      <footer class="modal-foot">
+        <span id="open-status" class="status"></span>
+        <span class="modal-actions">
+          <button id="open-cancel" class="btn" title="Close">Cancel</button>
+          <button id="open-confirm" class="btn primary" title="Open the typed path">Open path</button>
+        </span>
+      </footer>
+    </div>
   </div>
 
   <script src="vendor/vs/loader.js"></script>

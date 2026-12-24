@@ -411,6 +411,124 @@ function onCursorChange() {
   }, 250);
 }
 
+/* ── open dialog ─────────────────────────────────────────── */
+
+let browsePath = null;
+
+function openDialog() {
+  $('open-dialog').classList.remove('hidden');
+  $('open-status').textContent = '';
+  browseTo(browsePath || '');
+  $('open-path-input').focus();
+}
+
+function closeDialog() {
+  $('open-dialog').classList.add('hidden');
+}
+
+function fmtSize(n) {
+  if (n == null) return '';
+  if (n < 1024) return n + ' B';
+  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+  return (n / (1024 * 1024)).toFixed(1) + ' MB';
+}
+
+async function browseTo(path) {
+  const url = path ? 'api/browse?path=' + encodeURIComponent(path) : 'api/browse';
+  let data;
+  try {
+    const r = await fetch(url, { cache: 'no-store' });
+    data = await r.json();
+  } catch (_) {
+    $('open-status').textContent = 'could not reach the tool';
+    $('open-status').className = 'status error';
+    return;
+  }
+  if (data.error) {
+    $('open-status').textContent = data.error;
+    $('open-status').className = 'status error';
+    return;
+  }
+
+  browsePath = data.path;
+  $('open-path-input').value = data.path;
+  $('open-status').textContent = '';
+  $('open-status').className = 'status';
+
+  const list = $('open-list');
+  list.innerHTML = '';
+  $('open-empty').classList.toggle('hidden', data.entries.length > 0);
+
+  for (const e of data.entries) {
+    const li = document.createElement('li');
+    li.dataset.path = e.path;
+
+    const icon = document.createElement('span');
+    icon.className = 'entry-icon' + (e.is_dir ? ' dir' : '');
+    icon.textContent = e.is_dir ? '▸' : '·';
+
+    const name = document.createElement('span');
+    name.className = 'entry-name';
+    name.textContent = e.name;
+
+    li.appendChild(icon);
+    li.appendChild(name);
+
+    if (e.is_dir) {
+      li.onclick = () => browseTo(e.path);
+      li.ondblclick = () => browseTo(e.path);
+    } else {
+      const size = document.createElement('span');
+      size.className = 'entry-size';
+      size.textContent = fmtSize(e.size);
+      li.appendChild(size);
+      li.onclick = () => { $('open-path-input').value = e.path; };
+      li.ondblclick = () => openPath(e.path);
+    }
+    list.appendChild(li);
+  }
+}
+
+async function openPath(path) {
+  const p = (path || '').trim();
+  if (!p) return;
+  const r = await fetch('api/rpc', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'open_file', params: { path: p } }),
+  }).catch(() => null);
+  const data = r ? await r.json().catch(() => ({})) : {};
+  if (data.error) {
+    $('open-status').textContent = data.error + (data.hint ? ' — ' + data.hint : '');
+    $('open-status').className = 'status error';
+    return;
+  }
+  closeDialog();
+  setStatus('opened ' + (data.title || data.doc_id), 'ok');
+  resync();
+}
+
+function wireOpenDialog() {
+  $('btn-open').onclick = openDialog;
+  $('open-close').onclick = closeDialog;
+  $('open-cancel').onclick = closeDialog;
+  $('open-up').onclick = () => {
+    if (browsePath) {
+      const parent = browsePath.replace(/\/[^/]+\/?$/, '') || '/';
+      browseTo(parent);
+    }
+  };
+  $('open-go').onclick = () => browseTo($('open-path-input').value.trim());
+  $('open-path-input').onkeydown = (e) => {
+    if (e.key === 'Enter') browseTo($('open-path-input').value.trim());
+    if (e.key === 'Escape') closeDialog();
+  };
+  $('open-confirm').onclick = () => openPath($('open-path-input').value);
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !$('open-dialog').classList.contains('hidden')) closeDialog();
+  });
+}
+
 /* ── buttons ─────────────────────────────────────────────── */
 
 function renderNotifyButton() {
@@ -457,6 +575,7 @@ function wireButtons() {
 
 async function boot() {
   wireButtons();
+  wireOpenDialog();
   connect();
 
   try {

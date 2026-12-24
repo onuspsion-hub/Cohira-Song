@@ -223,6 +223,15 @@ call `monaco.list_actions`.
 - **WebSocket** on the same port — the human's editor at `/ws/ui`, and SONG's
   push listener at `/ws` (root). Pushes are JSON-RPC notifications with no `id`.
 - **Web UI** at `http://127.0.0.1:<port>/` — the Monaco panel.
+- **`GET /api/browse?path=<dir>`** — directory listing used by the panel's
+  **Open** dialog (returns `{path, parent, entries: [{name, path, is_dir, size}]}`).
 
 Persistence: documents are stored as JSON in `~/.song_monaco/docs` (override with
 `MONACO_DATA_DIR`), so they survive a restart.
+
+## The panel's Open dialog
+
+The panel's **Open** button browses the filesystem through `/api/browse` and
+calls `open_file` for the chosen path — the same action the model uses. You can
+also type a path into the dialog and press Enter. So a file the human opens from
+the panel shows up in `list_documents` for the model, and vice versa.

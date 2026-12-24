@@ -27,6 +27,7 @@ import mimetypes
 import os
 import signal
 import sys
+import urllib.parse
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -396,6 +397,41 @@ def _http(status: int, body: bytes = b"", content_type: str = "application/json"
     return head + body
 
 
+def _browse(path: str):
+    """List one directory for the Open dialog. Returns (status, ctype, body)."""
+    try:
+        target = Path(os.path.expanduser(path)).resolve()
+    except (OSError, ValueError) as exc:
+        return 400, "application/json", json.dumps({"error": str(exc)}).encode("utf-8")
+    if not target.is_dir():
+        return 404, "application/json", json.dumps(
+            {"error": f"Not a directory: {target}"}).encode("utf-8")
+
+    entries = []
+    try:
+        for child in sorted(target.iterdir(), key=lambda p: (not p.is_dir(), p.name.lower())):
+            if child.name.startswith("."):
+                continue  # hidden entries are noise in a file picker
+            try:
+                is_dir = child.is_dir()
+                size = 0 if is_dir else child.stat().st_size
+            except OSError:
+                continue
+            entries.append({
+                "name": child.name,
+                "path": str(child),
+                "is_dir": is_dir,
+                "size": size,
+            })
+    except PermissionError:
+        return 403, "application/json", json.dumps(
+            {"error": f"Permission denied: {target}"}).encode("utf-8")
+
+    parent = str(target.parent) if target.parent != target else None
+    payload = {"path": str(target), "parent": parent, "entries": entries}
+    return 200, "application/json", json.dumps(payload).encode("utf-8")
+
+
 def _serve_static(path: str):
     """Serve web/ (the UI) or vendor/ (the Monaco build). Returns (status, type, body)."""
     rel = path.split("?", 1)[0].lstrip("/")
@@ -558,6 +594,13 @@ class DispatcherProtocol(asyncio.Protocol):
             elif clean == "/api/snapshot":
                 payload = json.dumps(get_store().snapshot()).encode("utf-8")
                 self.transport.write(_http(200, payload))
+            elif clean == "/api/browse":
+                qs = urllib.parse.parse_qs(path.split("?", 1)[1] if "?" in path else "")
+                target = (qs.get("path") or [None])[0]
+                if not target:
+                    target = os.path.expanduser("~")
+                status, ctype, payload = _browse(target)
+                self.transport.write(_http(status, payload, ctype))
             else:
                 status, ctype, payload = _serve_static(path)
                 self.transport.write(_http(status, b"" if method == "HEAD" else payload, ctype))

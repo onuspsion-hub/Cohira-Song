@@ -21,7 +21,8 @@ are looking at the same buffers.
 - **Cursor awareness** — `get_cursor` reports where the human is; `insert_text`
   with no position types there.
 - **Files** — `open_file` loads from disk (reusing an already-open buffer),
-  `save_file` writes back.
+  `save_file` writes back. The panel's **Open** button browses the filesystem
+  (via `/api/browse`) and calls the same `open_file`.
 - **Opt-in live push** — `set_notifications(notify_on_human_edit=true)` makes
   the tool push `monaco.document_changed` to SONG when the human edits.
 

@@ -25,6 +25,7 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -221,6 +222,26 @@ def main():
     check("get_content on a missing doc -> not_found", r.get("code") == "not_found")
     r = rpc(port, "monaco.execute", {"params": {}})["error"]
     check("missing action -> -32602", r.get("code") == -32602)
+
+    print("\n── file browser (the Open dialog) ──")
+    status, _, body = get(port, "/api/browse")
+    listing = json.loads(body)
+    check("/api/browse lists a directory", status == 200 and "entries" in listing)
+    check("/api/browse reports the path and parent",
+          listing.get("path") and "parent" in listing)
+
+    status, _, body = get(port, "/api/browse?path=" + urllib.parse.quote(_TMP))
+    listing = json.loads(body)
+    names = [e["name"] for e in listing.get("entries", [])]
+    check("/api/browse?path= lists that directory", "bound.py" in names)
+    check("/api/browse marks directories", any(e["is_dir"] for e in listing["entries"]))
+    check("/api/browse hides dotfiles", not any(n.startswith(".") for n in names))
+
+    try:
+        get(port, "/api/browse?path=" + urllib.parse.quote(str(Path(_TMP) / "nope")))
+        check("/api/browse on a missing dir -> 404", False)
+    except urllib.error.HTTPError as e:
+        check("/api/browse on a missing dir -> 404", e.code == 404)
 
     print("\n── static assets ──")
     status, ctype, body = get(port, "/")
