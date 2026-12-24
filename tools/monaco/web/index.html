@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Monaco — shared editor</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <span class="brand">Monaco</span>
+      <span id="doc-title" class="doc-title">no document</span>
+      <span id="doc-meta" class="doc-meta"></span>
+      <div class="topbar-actions">
+        <button id="btn-new" class="btn" title="Create a new document">New</button>
+        <button id="btn-save" class="btn primary" title="Save to the bound file">Save</button>
+        <button id="btn-notify" class="btn" title="Let the AI react to my edits">Notify AI: off</button>
+        <span id="status" class="status"></span>
+      </div>
+    </header>
+
+    <main class="panes">
+      <aside class="pane pane-list">
+        <div class="pane-head">
+          <span>Documents</span>
+          <button id="btn-refresh" class="icon-btn" title="Refresh">⟳</button>
+        </div>
+        <ul id="doc-list" class="list"></ul>
+        <div id="list-empty" class="empty">No documents yet.</div>
+      </aside>
+
+      <section class="pane pane-editor">
+        <div id="editor-empty" class="empty">
+          Select a document, or ask the AI to create one.
+        </div>
+        <div id="editor-host" class="editor-host hidden"></div>
+      </section>
+    </main>
+
+    <footer class="statusbar">
+      <span id="sb-conn" class="sb-item">connecting…</span>
+      <span id="sb-pos" class="sb-item"></span>
+      <span id="sb-lang" class="sb-item"></span>
+      <span id="sb-ver" class="sb-item"></span>
+      <span id="sb-ai" class="sb-item"></span>
+    </footer>
+  </div>
+
+  <script src="vendor/vs/loader.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
