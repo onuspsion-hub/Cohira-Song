@@ -47,7 +47,7 @@ Song does **not** preload tools. You download only the ones you'll use:
 You can also just drag a `.songtool` file onto the Song window.
 
 Available tools: `audacity` · `bambuddy` · `blender` · `codeview` · `comfyui` · `docsmith` ·
-`freecad` · `go2tv` · `jupyter` · `libreoffice` · `mocapanything` · `obs` · `spyder` · `unreal`
+`freecad` · `go2tv` · `jupyter` · `libreoffice` · `mocapanything` · `monaco` · `obs` · `spyder` · `unreal`
 
 Some tools need their host application installed first (Blender needs Blender, ComfyUI
 needs ComfyUI, and so on). Each tool folder has a README explaining what it requires.

@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Monaco — shared editor</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <span class="brand">Monaco</span>
+      <span id="doc-title" class="doc-title">no document</span>
+      <span id="doc-meta" class="doc-meta"></span>
+      <div class="topbar-actions">
+        <button id="btn-new" class="btn" title="Create a new document">New</button>
+        <button id="btn-open" class="btn" title="Open a file from disk">Open</button>
+        <button id="btn-save" class="btn primary" title="Save to the bound file">Save</button>
+        <button id="btn-notify" class="btn" title="Let the AI react to my edits">Notify AI: off</button>
+        <span id="status" class="status"></span>
+      </div>
+    </header>
+
+    <main class="panes">
+      <aside class="pane pane-list">
+        <div class="pane-head">
+          <span>Documents</span>
+          <button id="btn-refresh" class="icon-btn" title="Refresh">⟳</button>
+        </div>
+        <ul id="doc-list" class="list"></ul>
+        <div id="list-empty" class="empty">No documents yet.</div>
+      </aside>
+
+      <section class="pane pane-editor">
+        <div id="editor-empty" class="empty">
+          Select a document, or ask the AI to create one.
+        </div>
+        <div id="editor-host" class="editor-host hidden"></div>
+      </section>
+    </main>
+
+    <footer class="statusbar">
+      <span id="sb-conn" class="sb-item">connecting…</span>
+      <span id="sb-pos" class="sb-item"></span>
+      <span id="sb-lang" class="sb-item"></span>
+      <span id="sb-ver" class="sb-item"></span>
+      <span id="sb-ai" class="sb-item"></span>
+    </footer>
+  </div>
+
+  <!-- Open dialog: browse the filesystem served by the tool's own /api/browse -->
+  <div id="open-dialog" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="open-title">
+    <div class="modal-box">
+      <header class="modal-head">
+        <span id="open-title">Open file</span>
+        <button id="open-close" class="icon-btn" title="Close">✕</button>
+      </header>
+
+      <div class="open-path">
+        <button id="open-up" class="btn" title="Parent directory">↑</button>
+        <input id="open-path-input" class="input" type="text" spellcheck="false"
+               placeholder="Type a path and press Enter">
+        <button id="open-go" class="btn" title="Go to this path">Go</button>
+      </div>
+
+      <ul id="open-list" class="open-list"></ul>
+      <div id="open-empty" class="empty hidden">Nothing here.</div>
+
+      <footer class="modal-foot">
+        <span id="open-status" class="status"></span>
+        <span class="modal-actions">
+          <button id="open-cancel" class="btn" title="Close">Cancel</button>
+          <button id="open-confirm" class="btn primary" title="Open the typed path">Open path</button>
+        </span>
+      </footer>
+    </div>
+  </div>
+
+  <script src="vendor/vs/loader.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

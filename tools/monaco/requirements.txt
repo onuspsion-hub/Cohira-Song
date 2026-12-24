@@ -1,0 +1,6 @@
+# Monaco Editor SONG Tool — Python Dependencies
+#
+# Only `websockets` is needed: it provides the WebSocket server that keeps the
+# human's Monaco panel and SONG's push listener on the same port as the JSON-RPC
+# endpoint. Monaco itself is vendored in vendor/vs (no npm install, no CDN).
+websockets>=12.0

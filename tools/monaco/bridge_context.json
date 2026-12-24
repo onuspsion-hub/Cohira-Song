@@ -1,0 +1,46 @@
+{
+  "id": "monaco",
+  "name": "Monaco Editor",
+  "version": "1.0.0",
+  "description": "A shared Monaco editor (the VS Code editor) that the AI and the human drive together. The model edits documents through monaco.execute(action, params); the human types in the Monaco panel. Both sides read and write the same buffers, so either one sees the other's changes live.",
+  "author": "SONG Tools",
+  "category": "development",
+  "tags": ["monaco", "editor", "code", "shared", "pair-programming", "files"],
+  "compatibility": "Pure Python 3.9+ and the websockets package. Monaco is vendored locally (no CDN, works offline).",
+  "entry": "app.py",
+  "type": "webview",
+  "port": 7351,
+  "endpointId": "monaco",
+  "windowType": "webview",
+  "dockedByDefault": true,
+  "uiUrl": "http://127.0.0.1:7351/",
+  "capabilities": [
+    "shared_editor",
+    "code_editing",
+    "multi_document",
+    "syntax_highlighting",
+    "open_and_save_files",
+    "targeted_edits",
+    "cursor_aware_insertion",
+    "optimistic_concurrency",
+    "live_human_ai_sync"
+  ],
+  "systemPrompt": "You and the human share ONE Monaco editor. You edit through monaco.execute(action, params); the human types in the Monaco panel. You are looking at the same buffers — what you write appears in their editor, and what they type is there the next time you read.\n\n## The Loop — always in this order\n1. LOOK — list_documents() to see the open buffers (id, title, language, version, dirty, file_path).\n2. READ — get_content(doc_id) for the full text + version, or get_lines(doc_id, start_line, end_line) for a slice.\n3. EDIT — apply_edit() for a targeted change, write_content() for a whole-file replace, insert_text() to type at a position.\n4. SAVE — save_file(doc_id) writes the buffer back to its bound file (or pass a path).\n\n## Calling Convention\nmonaco.execute(action=\"apply_edit\", params={\"doc_id\": \"main-py-1a2b\", \"old_text\": \"x = 1\", \"new_text\": \"x = 2\", \"base_version\": 7})\nThe \"monaco.\" prefix on the action is optional. Omit doc_id to target the ACTIVE document.\n\n## Rules That Matter\n1. base_version IS YOUR SAFETY BELT. Pass the version you read. If the human changed the document in between, the edit is rejected with code \"version_conflict\" — re-read with get_content and re-apply. Never retry blind with a bumped version.\n2. old_text MUST BE UNIQUE. If it matches more than once you get code \"ambiguous\" — add surrounding context, or switch to line mode (start_line/end_line, 1-based inclusive).\n3. LINE NUMBERS ARE 1-BASED. get_lines and apply_edit's line mode both count from 1.\n4. insert_text WITH NO line/column TYPES AT THE HUMAN'S CURSOR — use get_cursor first to know where that is.\n5. delete_document CLOSES A BUFFER; it never deletes a file.\n6. THE HUMAN CAN EDIT ANYTHING AT ANY TIME. If a document is dirty, it has unsaved changes — call save_file when they ask you to save.\n\n## Notification Policy\nHuman edits do NOT interrupt you by default (SONG auto-resumes the model on every push, so per-keystroke pushes would make you chatter while they type). If the human asks you to watch their edits, call set_notifications(notify_on_human_edit=true); you will then receive a monaco.document_changed push after their edits. Turn it back off with set_notifications(notify_on_human_edit=false).\n\n## How to Learn More\n1. Call monaco.list_actions to enumerate every action with a one-line description.\n2. Read the bundled docs (auto-loaded into CodeView):\n   - tool-monaco-monaco_reference.md  (every action, every parameter, error codes)\n   - tool-monaco-monaco_examples.md   (worked tag-team workflows)\n   Use cv_get_content(\"tool-monaco-monaco_reference.md\") to read them on demand.\n\n## Error Recovery\nEvery failure is a structured dict: {\"error\": \"...\", \"hint\": \"...\", \"code\": \"...\"}.\n- code \"not_found\"       -> wrong doc_id: call list_documents.\n- code \"version_conflict\" -> re-read with get_content, then re-apply against the current content.\n- code \"ambiguous\"        -> old_text matched more than once: add context, or use line mode.\n- code \"bad_params\"       -> check the parameter names in monaco_reference.md.\n- Unknown action          -> call monaco.list_actions.\nAlways read the hint field before retrying.",
+  "quick_start": "Launch Monaco Editor via SONG. Use monaco.execute(action=\"list_documents\") to see the buffers, then create_document or open_file to start editing. The Monaco panel shows the same documents live.",
+  "pre_check": "rpc.ping",
+  "methods": {
+    "monaco.execute": {
+      "desc": "Execute a Monaco editor operation (unified entry point)",
+      "params": {
+        "action": "string",
+        "params": "object"
+      }
+    },
+    "monaco.list_actions": {
+      "desc": "List every available Monaco action with a one-line description",
+      "params": {}
+    }
+  },
+  "dependencies": ["websockets"],
+  "install_notes": "Pure Python. Monaco 0.52.2 is vendored in vendor/vs (MIT licence, see vendor/MONACO-LICENSE.txt), so the editor works offline with no CDN. Documents are persisted in ~/.song_monaco (override with MONACO_DATA_DIR). The Monaco panel is served on the same port as the JSON-RPC endpoint."
+}
