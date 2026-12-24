@@ -19,7 +19,7 @@ Download the installer for your computer from the
 | macOS (Apple Silicon) | `Song-0.2.0-macos-arm64.pkg` |
 | Ubuntu / Debian | `song_0.2.0_amd64.deb` |
 | Fedora / openSUSE | `song-0.2.0-1.x86_64.rpm` |
-| Linux, any distro | `Song-linux-x64.zip` (unzip and run `Song`) |
+| Linux, any distro | `Song-linux-x64-0.2.0.zip` (unzip and run `Song`) |
 
 ## Get it working (3 steps)
 
@@ -47,7 +47,7 @@ Song does **not** preload tools. You download only the ones you'll use:
 You can also just drag a `.songtool` file onto the Song window.
 
 Available tools: `audacity` · `bambuddy` · `blender` · `codeview` · `comfyui` · `docsmith` ·
-`freecad` · `go2tv` · `jupyter` · `libreoffice` · `mocapanything` · `mtc` · `obs` · `spyder` · `unreal`
+`freecad` · `go2tv` · `jupyter` · `libreoffice` · `mocapanything` · `obs` · `spyder` · `unreal`
 
 Some tools need their host application installed first (Blender needs Blender, ComfyUI
 needs ComfyUI, and so on). Each tool folder has a README explaining what it requires.
