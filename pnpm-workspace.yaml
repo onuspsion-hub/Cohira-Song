@@ -19,6 +19,11 @@ onlyBuiltDependencies:
   - electron
   - esbuild
 
+# Don't auto-run "pnpm install" before scripts. pnpm's default ("install") can
+# silently pull large optional native binaries (e.g. every Codex platform) when
+# a manifest drifts from the lockfile. Warn instead.
+verifyDepsBeforeRun: warn
+
 overrides:
   '@electron/get': ^3.1.0
   '@electron/rebuild': 3.7.2
