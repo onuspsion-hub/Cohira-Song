@@ -6,6 +6,8 @@ const { pathToFileURL } = require('url');
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const MAX_REQUEST_IMAGE_BYTES = 20 * 1024 * 1024;
 const MAX_REQUEST_IMAGES = 8;
+const MAX_REQUEST_IMAGES_CEILING = 64;
+const MAX_REQUEST_MEGABYTES_CEILING = 200;
 
 function imageType(buffer) {
   if (buffer.length >= 8 && buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) return 'image/png';
@@ -68,6 +70,24 @@ function visionEnabled(workspace, providerId, model) {
   return workspace.modelGenSettings?.[`${providerId}::${model}`]?.visionEnabled === true;
 }
 
+/**
+ * Per-model image limits for a single request. Falls back to the defaults
+ * (8 images / 20 MB) when the model has no saved overrides, and clamps
+ * absurd values so a malformed workspace cannot disable the guardrails.
+ */
+function visionLimits(workspace, providerId, model) {
+  const settings = workspace?.modelGenSettings?.[`${providerId}::${model}`] || {};
+  const requestedImages = Number(settings.visionMaxImages);
+  const maxImages = Number.isFinite(requestedImages) && requestedImages > 0
+    ? Math.max(1, Math.min(MAX_REQUEST_IMAGES_CEILING, Math.floor(requestedImages)))
+    : MAX_REQUEST_IMAGES;
+  const requestedMegabytes = Number(settings.visionMaxImageMegabytes);
+  const maxImageBytes = Number.isFinite(requestedMegabytes) && requestedMegabytes > 0
+    ? Math.max(1, Math.min(MAX_REQUEST_MEGABYTES_CEILING, Math.floor(requestedMegabytes))) * 1024 * 1024
+    : MAX_REQUEST_IMAGE_BYTES;
+  return { maxImages, maxImageBytes };
+}
+
 function isRemoteEndpoint(endpoint) {
   try {
     return !['localhost', '127.0.0.1', '::1', '[::1]'].includes(new URL(endpoint).hostname.toLowerCase());
@@ -95,17 +115,88 @@ async function isLocalOllamaModel(endpoint, model) {
   }
 }
 
-function providerMessages(messages, { root, workspaceId, nativeOllama }) {
+function imagePlaceholder(attachment) {
+  const name = typeof attachment?.name === 'string' && attachment.name ? attachment.name : 'image';
+  const mimeType = typeof attachment?.mimeType === 'string' && attachment.mimeType ? attachment.mimeType : 'image';
+  const size = Number.isFinite(Number(attachment?.size)) ? `, ${Number(attachment.size)} bytes` : '';
+  return `[Image "${name}" (${mimeType}${size}) was viewed earlier in this conversation; its pixels are not re-sent. Rely on descriptions already in the conversation; re-open the file if you need to view it again.]`;
+}
+
+/**
+ * Decide which image payloads are sent in this request. Protected messages
+ * (the current turn, including synthetic image messages produced by
+ * image_open during the active tool loop) always keep their images. Older
+ * image-bearing messages are kept newest-first while the request stays within
+ * the count/byte limits; once a limit would be exceeded the images are
+ * dropped and a text placeholder is appended so the model keeps the context
+ * of what it already saw.
+ *
+ * Returns new message objects; the input array is never mutated.
+ */
+function retainImages(messages, { maxImages = MAX_REQUEST_IMAGES, maxImageBytes = MAX_REQUEST_IMAGE_BYTES } = {}) {
+  const isImageMessage = message => Array.isArray(message?._songImages) && message._songImages.length > 0;
+  // Current turn starts at the last real (non-synthetic) user message.
+  let protectedFrom = messages.length;
+  for (let index = messages.length - 1; index >= 0; index--) {
+    if (messages[index]?.role === 'user' && !messages[index]?._songSyntheticImage) {
+      protectedFrom = index;
+      break;
+    }
+  }
+  const attachmentBytes = attachment => {
+    const size = Number(attachment?.size);
+    return Number.isFinite(size) && size > 0 ? size : 0;
+  };
+  let imageCount = 0;
+  let totalBytes = 0;
+  const keep = new Set();
+  const reserve = index => {
+    const message = messages[index];
+    if (!isImageMessage(message) || keep.has(index)) return;
+    const count = message._songImages.length;
+    const bytes = message._songImages.reduce((total, attachment) => total + attachmentBytes(attachment), 0);
+    // Protected messages always keep their images even if they alone exceed
+    // the limits; providerMessages still enforces the hard cap for that case.
+    if (index < protectedFrom && (imageCount + count > maxImages || totalBytes + bytes > maxImageBytes)) return;
+    imageCount += count;
+    totalBytes += bytes;
+    keep.add(index);
+  };
+  // Reserve the protected turn first, then older turns newest-first with
+  // whatever budget is left.
+  for (let index = protectedFrom; index < messages.length; index++) reserve(index);
+  for (let index = protectedFrom - 1; index >= 0; index--) reserve(index);
+  return messages.map((message, index) => {
+    const { _songImages, _songSyntheticImage, ...copy } = message;
+    if (!isImageMessage(message)) return copy;
+    if (keep.has(index)) return { ...copy, _songImages, ...(_songSyntheticImage ? { _songSyntheticImage: true } : {}) };
+    const placeholders = _songImages.map(imagePlaceholder).join('\n');
+    const content = typeof copy.content === 'string'
+      ? (copy.content ? `${copy.content}\n${placeholders}` : placeholders)
+      : Array.isArray(copy.content)
+        ? [...copy.content, { type: 'text', text: placeholders }]
+        : placeholders;
+    return { ...copy, content };
+  });
+}
+
+function providerMessages(messages, { root, workspaceId, nativeOllama, maxImages = MAX_REQUEST_IMAGES, maxImageBytes = MAX_REQUEST_IMAGE_BYTES }) {
   let totalBytes = 0;
   let imageCount = 0;
+  const countError = maxImages === MAX_REQUEST_IMAGES
+    ? 'The active conversation contains more than eight images. Start a new conversation or reduce the working context.'
+    : `The active conversation contains more than ${maxImages} images. Start a new conversation or reduce the working context.`;
+  const bytesError = maxImageBytes === MAX_REQUEST_IMAGE_BYTES
+    ? 'Images in the active conversation exceed the 20 MB request limit. Start a new conversation or reduce the working context.'
+    : `Images in the active conversation exceed the ${Math.round(maxImageBytes / (1024 * 1024))} MB request limit. Start a new conversation or reduce the working context.`;
   return messages.map(message => {
-    const { _songImages, ...copy } = message;
+    const { _songImages, _songSyntheticImage, ...copy } = message;
     if (!Array.isArray(_songImages) || _songImages.length === 0) return copy;
     const images = _songImages.map(attachment => {
-      if (++imageCount > MAX_REQUEST_IMAGES) throw new Error('The active conversation contains more than eight images. Start a new conversation or reduce the working context.');
+      if (++imageCount > maxImages) throw new Error(countError);
       const image = readStoredImage(attachment, root, workspaceId);
       totalBytes += image.size;
-      if (totalBytes > MAX_REQUEST_IMAGE_BYTES) throw new Error('Images in the active conversation exceed the 20 MB request limit. Start a new conversation or reduce the working context.');
+      if (totalBytes > maxImageBytes) throw new Error(bytesError);
       return image;
     });
     if (nativeOllama) {
@@ -130,4 +221,21 @@ function redactedMessages(messages) {
   }));
 }
 
-module.exports = { MAX_IMAGE_BYTES, imageType, readImage, storeImage, readStoredImage, imageUrl, visionEnabled, isRemoteEndpoint, isLocalOllamaModel, providerMessages, redactedMessages };
+module.exports = {
+  MAX_IMAGE_BYTES,
+  MAX_REQUEST_IMAGES,
+  MAX_REQUEST_IMAGE_BYTES,
+  imageType,
+  readImage,
+  storeImage,
+  readStoredImage,
+  imageUrl,
+  visionEnabled,
+  visionLimits,
+  isRemoteEndpoint,
+  isLocalOllamaModel,
+  imagePlaceholder,
+  retainImages,
+  providerMessages,
+  redactedMessages
+};

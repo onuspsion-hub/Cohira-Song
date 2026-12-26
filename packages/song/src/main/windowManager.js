@@ -24,6 +24,7 @@ let mainWindow = null;
 let configurationWindow = null;
 let contextDisplayWindow = null;
 let lastConfigInitData = null; // Store init data for late renderer requests
+let pendingConfigReview = null;
 
 function getAppWindowIcon() {
   const iconPath = path.join(__dirname, '..', '..', 'build-resources', 'icon.png');
@@ -43,7 +44,13 @@ function getAppWindowIcon() {
  */
 function createConfigurationWindow(options = {}) {
   try {
-    const { activeTab = 'models', activeWorkspaceId = null } = options;
+    const { activeTab = 'models', activeWorkspaceId = null, review = null } = options;
+    const normalizedReview = review ? {
+      workspaceId: review.workspaceId || activeWorkspaceId,
+      providerId: review.providerId || null,
+      modelId: review.modelId || null
+    } : null;
+    if (normalizedReview) pendingConfigReview = normalizedReview;
 
     if (configurationWindow && !configurationWindow.isDestroyed()) {
       // Focus existing window and switch to requested tab
@@ -51,6 +58,18 @@ function createConfigurationWindow(options = {}) {
       configurationWindow.webContents.send('config:switch-tab', activeTab);
       if (activeWorkspaceId) {
         configurationWindow.webContents.send('workspace:activated', activeWorkspaceId);
+      }
+      if (normalizedReview) {
+        pendingConfigReview = normalizedReview;
+        if (configurationWindow.webContents.isLoading()) {
+          configurationWindow.webContents.once('did-finish-load', () => {
+            if (configurationWindow && !configurationWindow.isDestroyed()) {
+              configurationWindow.webContents.send('config:review-model', normalizedReview);
+            }
+          });
+        } else {
+          configurationWindow.webContents.send('config:review-model', normalizedReview);
+        }
       }
       return { success: true };
     }
@@ -91,8 +110,13 @@ function createConfigurationWindow(options = {}) {
     // Send initial data once loaded (with delay to ensure renderer is ready)
     configurationWindow.webContents.on('did-finish-load', () => {
       setTimeout(() => {
-        const initData = { activeTab, activeWorkspaceId };
-        lastConfigInitData = initData; // Store for late requests
+        const initData = {
+          activeTab,
+          activeWorkspaceId,
+          ...(pendingConfigReview ? { review: pendingConfigReview } : {})
+        };
+        lastConfigInitData = { activeTab, activeWorkspaceId, ...(initData.review ? { review: initData.review } : {}) };
+        pendingConfigReview = null;
         logger.info({ activeTab, activeWorkspaceId }, '[WindowManager] Sending config:init');
         configurationWindow.webContents.send('config:init', initData);
       }, 100);
@@ -595,11 +619,23 @@ function registerWindowHandlers(ipcMain) {
     return { success: true };
   });
 
+  // Open configuration window and flag a newly chosen model for review.
+  ipcMain.handle('config:review-model', (event, payload = {}) => {
+    const review = {
+      workspaceId: payload.workspaceId || stateManager.getCurrentWorkspaceId(),
+      providerId: payload.providerId || null,
+      modelId: payload.modelId || null
+    };
+    createConfigurationWindow({ activeTab: 'models', activeWorkspaceId: review.workspaceId, review });
+    return { success: true };
+  });
+
   // Handle late requests for config init data (renderer missed initial message)
   ipcMain.on('config:request-init', (event) => {
     if (lastConfigInitData && configurationWindow && !configurationWindow.isDestroyed()) {
       console.log('[WindowManager] Responding to late config:request-init with:', lastConfigInitData);
-      event.sender.send('config:init', lastConfigInitData);
+      event.sender.send('config:init', { ...lastConfigInitData, ...(pendingConfigReview ? { review: pendingConfigReview } : {}) });
+      pendingConfigReview = null;
     }
   });
 

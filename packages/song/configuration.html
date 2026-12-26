@@ -217,6 +217,72 @@
       display: none;
     }
 
+    .model-review-banner {
+      margin-top: 12px;
+      padding: 10px 14px;
+      border: 1px solid var(--accent);
+      border-radius: 8px;
+      background: var(--accent-soft);
+      color: var(--text);
+      font-weight: 600;
+      line-height: 1.4;
+    }
+
+    .model-review-banner[hidden] { display: none; }
+
+    .model-info-panel {
+      margin-top: 12px;
+      padding: 12px 14px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--bg);
+    }
+
+    .model-info-panel[hidden] { display: none; }
+
+    .model-info-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 20px;
+    }
+
+    .model-info-item {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 90px;
+    }
+
+    .model-info-label {
+      font-size: 11px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .model-info-value {
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .model-info-note {
+      margin-top: 8px;
+      color: var(--text-muted);
+      font-size: 12px;
+    }
+
+    .inline-link-btn {
+      border: 0;
+      background: none;
+      padding: 0;
+      margin-left: 6px;
+      color: var(--accent);
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: underline;
+    }
+
     .model-flow-step {
       display: grid;
       grid-template-columns: 32px minmax(0, 1fr);
@@ -683,6 +749,8 @@
                 <div class="model-summary-value" id="model-summary-model">Not selected</div>
               </div>
             </div>
+            <div id="model-review-banner" class="model-review-banner" hidden></div>
+            <div id="model-info-panel" class="model-info-panel" hidden></div>
             <div id="model-test-status" class="model-test-status"></div>
           </div>
 
@@ -797,6 +865,7 @@
               <div class="form-group">
                 <label class="form-label" for="context-window">Context Window<button type="button" class="help-dot" aria-label="Help" data-tip-title="Context Window" data-tip="How much the model can hold in mind at once: the system prompt, your documents, the conversation so far, and its own reply.&#10;Bigger = it remembers more of a long chat. It also uses more memory.&#10;Older models cap this; setting it above the model's limit is ignored.">?</button></label>
                 <input type="number" class="form-input" id="context-window" value="4096" min="1">
+                <div class="form-hint" id="context-window-info"></div>
               </div>
 
               <div class="form-group">
@@ -877,6 +946,20 @@
                 <input type="checkbox" id="context-display">
                 <span class="form-checkbox-label">Context Display Window — show the full context sent to the model (system prompt, tools, RAG, history) in a separate window</span>
               </label>
+            </div>
+
+            <div class="model-runtime-grid">
+              <div class="form-group">
+                <label class="form-label" for="vision-max-images">Max images per request<button type="button" class="help-dot" aria-label="Help" data-tip-title="Max images per request" data-tip="How many images can be sent to the model in a single request.&#10;The current turn's images are always kept; older turns are included newest-first until this limit is reached, then they are replaced with a short text note.&#10;Saved per model.">?</button></label>
+                <input type="number" class="form-input" id="vision-max-images" value="8" min="1" max="64">
+                <div class="form-hint">Saved per model. Older images beyond this limit are dropped from the prompt.</div>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="vision-max-image-mb">Max image payload (MB)<button type="button" class="help-dot" aria-label="Help" data-tip-title="Max image payload" data-tip="Total size of all images sent in a single request, in megabytes.&#10;Older turns are dropped newest-first once this total would be exceeded.&#10;Saved per model.">?</button></label>
+                <input type="number" class="form-input" id="vision-max-image-mb" value="20" min="1" max="200">
+                <div class="form-hint">Saved per model. Total bytes of images included in one request.</div>
+              </div>
             </div>
           </details>
 

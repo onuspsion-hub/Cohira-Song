@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node ../../node_modules/@electron-forge/cli/dist/electron-forge.js start",
     "dev": "node ../../node_modules/@electron-forge/cli/dist/electron-forge.js start --inspect-electron",
-    "test": "node src/main/test_fixes.js && node src/main/test_vision.js && node src/main/test_response_metrics.js && node src/main/test_codex_metrics.js && node src/main/test_metric_persistence.js && node src/main/test_tool_cancellation.js && node src/main/test_model_refresh.js",
+    "test": "node src/main/test_fixes.js && node src/main/test_vision.js && node src/main/test_response_metrics.js && node src/main/test_codex_metrics.js && node src/main/test_metric_persistence.js && node src/main/test_tool_cancellation.js && node src/main/test_model_refresh.js && node src/main/test_model_info.js",
     "package": "node ../../node_modules/@electron-forge/cli/dist/electron-forge.js package && node scripts/smoke-packaged-song.mjs",
     "package:mac": "node ../../node_modules/@electron-forge/cli/dist/electron-forge.js package --platform=darwin --arch=arm64 && node scripts/smoke-packaged-song.mjs ../../bin/Song-darwin-arm64/Song.app",
     "package:linux": "node ../../node_modules/@electron-forge/cli/dist/electron-forge.js package --platform=linux --arch=x64 && node scripts/smoke-packaged-song.mjs ../../bin/Song-linux-x64",
@@ -47,7 +47,7 @@
     "pino": "^8.21.0",
     "tar": "^7.5.4",
     "tiktoken": "^1.0.22",
-    "uuid": "^14.0.0",
+    "uuid": "^11.1.1",
     "ws": "^8.21.0"
   },
   "devDependencies": {

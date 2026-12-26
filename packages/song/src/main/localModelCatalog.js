@@ -486,15 +486,199 @@ function findLocalModelByPath(modelPath, options = {}) {
   return found || classifyLocalModelPath(expanded);
 }
 
+function contextLengthFromConfig(config) {
+  if (!config || typeof config !== 'object') return null;
+  const candidates = [
+    config.max_position_embeddings,
+    config.n_positions,
+    config.context_length,
+    config.max_sequence_length,
+    config.seq_length
+  ];
+  for (const value of candidates) {
+    const numeric = Number(value);
+    if (Number.isFinite(numeric) && numeric > 0) return numeric;
+  }
+  const textConfig = config.text_config && typeof config.text_config === 'object' ? config.text_config : null;
+  return textConfig ? contextLengthFromConfig(textConfig) : null;
+}
+
+function configHasVision(config) {
+  if (!config || typeof config !== 'object') return null;
+  const architectures = Array.isArray(config.architectures) ? config.architectures.join(' ') : '';
+  if (/vision|vl\b|multimodal|clip/i.test(architectures) || config.vision_config || config.mm_vision_tower) return true;
+  if (config.text_config && typeof config.text_config === 'object') return configHasVision(config.text_config);
+  return null;
+}
+
+// ------------------------------------------------------------
+// Minimal GGUF metadata reader
+// ------------------------------------------------------------
+// Reads only the header and metadata key/value pairs (no tensor data) so we
+// can report context length and architecture without loading the weights.
+const GGUF_MAGIC = 'GGUF';
+const GGUF_READ_LIMIT = 16 * 1024 * 1024; // metadata header ceiling
+
+function readGgufMetadata(filePath) {
+  let descriptor;
+  try {
+    descriptor = fs.openSync(filePath, 'r');
+    const stat = fs.fstatSync(descriptor);
+    const size = Math.min(stat.size, GGUF_READ_LIMIT);
+    if (size < 24) return null;
+    const buffer = Buffer.alloc(size);
+    fs.readSync(descriptor, buffer, 0, size, 0);
+    if (buffer.toString('ascii', 0, 4) !== GGUF_MAGIC) return null;
+    let offset = 4;
+    const version = buffer.readUInt32LE(offset); offset += 4;
+    if (version < 1 || version > 4) return null;
+    const tensorCount = version >= 2 ? Number(buffer.readBigUInt64LE(offset)) : buffer.readUInt32LE(offset);
+    offset += version >= 2 ? 8 : 4;
+    const kvCount = version >= 2 ? Number(buffer.readBigUInt64LE(offset)) : buffer.readUInt32LE(offset);
+    offset += version >= 2 ? 8 : 4;
+    if (!Number.isFinite(kvCount) || kvCount < 0 || kvCount > 100000) return null;
+
+    const readString = () => {
+      if (offset + 8 > buffer.length) throw new Error('truncated');
+      const length = Number(buffer.readBigUInt64LE(offset)); offset += 8;
+      if (length < 0 || offset + length > buffer.length) throw new Error('truncated');
+      const value = buffer.toString('utf8', offset, offset + length);
+      offset += length;
+      return value;
+    };
+    const skipValue = (type) => {
+      switch (type) {
+        case 0: offset += 1; break;                 // UINT8
+        case 1: offset += 1; break;                 // INT8
+        case 2: offset += 2; break;                 // UINT16
+        case 3: offset += 2; break;                 // INT16
+        case 4: offset += 4; break;                 // UINT32
+        case 5: offset += 4; break;                 // INT32
+        case 6: offset += 4; break;                 // FLOAT32
+        case 7: offset += 1; break;                 // BOOL
+        case 8: readString(); break;                // STRING
+        case 9: {                                   // ARRAY
+          const itemType = buffer.readUInt32LE(offset); offset += 4;
+          const count = Number(buffer.readBigUInt64LE(offset)); offset += 8;
+          for (let i = 0; i < count; i++) skipValue(itemType);
+          break;
+        }
+        case 10: offset += 8; break;                // UINT64
+        case 11: offset += 8; break;                // INT64
+        case 12: offset += 8; break;                // FLOAT64
+        default: throw new Error('unknown type');
+      }
+      if (offset > buffer.length) throw new Error('truncated');
+    };
+    const readValue = (type) => {
+      switch (type) {
+        case 4: { const v = buffer.readUInt32LE(offset); offset += 4; return v; }
+        case 5: { const v = buffer.readInt32LE(offset); offset += 4; return v; }
+        case 6: { const v = buffer.readFloatLE(offset); offset += 4; return v; }
+        case 0: { const v = buffer.readUInt8(offset); offset += 1; return v; }
+        case 10: { const v = Number(buffer.readBigUInt64LE(offset)); offset += 8; return v; }
+        case 8: return readString();
+        case 9: {
+          const itemType = buffer.readUInt32LE(offset); offset += 4;
+          const count = Number(buffer.readBigUInt64LE(offset)); offset += 8;
+          for (let i = 0; i < count; i++) skipValue(itemType);
+          return undefined;
+        }
+        default:
+          skipValue(type);
+          return undefined;
+      }
+    };
+
+    const metadata = {};
+    for (let i = 0; i < kvCount; i++) {
+      if (offset + 8 > buffer.length) break;
+      const key = readString();
+      if (offset + 4 > buffer.length) break;
+      const type = buffer.readUInt32LE(offset); offset += 4;
+      const value = readValue(type);
+      if (value !== undefined) metadata[key] = value;
+    }
+    return metadata;
+  } catch (_) {
+    return null;
+  } finally {
+    if (descriptor !== undefined) {
+      try { fs.closeSync(descriptor); } catch (_) {}
+    }
+  }
+}
+
+function infoFromGgufMetadata(metadata) {
+  if (!metadata) return {};
+  const architecture = typeof metadata['general.architecture'] === 'string'
+    ? metadata['general.architecture']
+    : '';
+  let contextLength = architecture ? Number(metadata[`${architecture}.context_length`]) : NaN;
+  if (!Number.isFinite(contextLength) || contextLength <= 0) {
+    const key = Object.keys(metadata).find(name => /\.context_length$/.test(name));
+    contextLength = key ? Number(metadata[key]) : NaN;
+  }
+  const name = typeof metadata['general.name'] === 'string' ? metadata['general.name'] : null;
+  return {
+    contextLength: Number.isFinite(contextLength) && contextLength > 0 ? contextLength : null,
+    family: architecture || null,
+    name
+  };
+}
+
+/**
+ * Read static metadata (context length, vision hint, family) for a local model
+ * path without starting the runtime. Returns null when nothing can be read.
+ */
+function readLocalModelInfo(modelPath, options = {}) {
+  const entry = findLocalModelByPath(modelPath, options) || {};
+  const expanded = expandHome(modelPath);
+  if (!expanded) return null;
+  const resolvedPath = entry.path && pathExists(entry.path) ? entry.path : expanded;
+  if (!pathExists(resolvedPath)) return null;
+
+  let stat;
+  try { stat = fs.statSync(resolvedPath); } catch (_) { return null; }
+  if (stat.isFile()) {
+    if (/\.gguf$/i.test(resolvedPath)) {
+      const info = infoFromGgufMetadata(readGgufMetadata(resolvedPath));
+      return {
+        contextLength: info.contextLength ?? null,
+        vision: null,
+        family: info.family ?? null
+      };
+    }
+    return null;
+  }
+  if (!stat.isDirectory()) return null;
+
+  const config = readJsonFileSafe(path.join(resolvedPath, 'config.json'));
+  if (!config) {
+    const ggufs = directFiles(resolvedPath).filter(name => /\.gguf$/i.test(name) && !isProjectorGguf(name));
+    const first = ggufs.map(name => readGgufMetadata(path.join(resolvedPath, name))).find(Boolean);
+    const info = infoFromGgufMetadata(first);
+    return info.contextLength != null ? { contextLength: info.contextLength, vision: null, family: info.family ?? null } : null;
+  }
+  return {
+    contextLength: contextLengthFromConfig(config),
+    vision: configHasVision(config),
+    family: typeof config.model_type === 'string' ? config.model_type : null
+  };
+}
+
 module.exports = {
   listLocalModels,
   findLocalModelByPath,
+  readLocalModelInfo,
   _private: {
     scanRoot,
     classifyModels,
     classifyModel,
     classifyLocalModelPath,
     recommendedTemplateArgs,
-    directFiles
+    directFiles,
+    readGgufMetadata,
+    contextLengthFromConfig
   }
 };

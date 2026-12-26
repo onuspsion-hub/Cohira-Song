@@ -332,7 +332,7 @@ async function agenticLoop(callOnce, messages, opts = {}) {
     }
     opts.signal?.throwIfAborted();
     if (openedImages.length) {
-      loopMessages.push({ role: 'user', content: 'Images opened by the image_open tool:', _songImages: openedImages });
+      loopMessages.push({ role: 'user', content: 'Images opened by the image_open tool:', _songImages: openedImages, _songSyntheticImage: true });
     }
   }
 

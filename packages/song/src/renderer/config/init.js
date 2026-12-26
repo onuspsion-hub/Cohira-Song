@@ -45,7 +45,23 @@ async function init() {
       // Wait for data to load before selecting workspace
       await selectWorkspaceWhenReady(currentWorkspaceId);
     }
+    if (data.review && typeof applyModelReview === 'function') {
+      await applyModelReview(data.review);
+    }
   });
+
+  if (window.songApi?.onConfigReviewModel) {
+    window.songApi.onConfigReviewModel(async (payload) => {
+      if (typeof switchTab === 'function') switchTab('models');
+      if (payload?.workspaceId && payload.workspaceId !== currentWorkspaceId) {
+        currentWorkspaceId = payload.workspaceId;
+        await selectWorkspaceWhenReady(payload.workspaceId);
+      }
+      if (typeof applyModelReview === 'function') {
+        await applyModelReview(payload);
+      }
+    });
+  }
   
   // Request initial data from main
   window.songApi.requestConfigInit();

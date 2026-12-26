@@ -151,9 +151,192 @@ const DEFAULT_LOCAL_MODEL_ROOT = '~/.cache';
 // frequencyPenalty/presencePenalty) are persisted per provider+model so that
 // choosing a model recalls the settings last saved for that specific model.
 const GEN_SETTING_FIELDS = ['temperature', 'maxTokens', 'numCtx', 'topP', 'topK', 'frequencyPenalty', 'presencePenalty'];
+const VISION_LIMIT_DEFAULTS = { visionMaxImages: 8, visionMaxImageMegabytes: 20 };
 let openaiApiThinkingRefreshToken = 0;
 let openaiApiThinkingSaving = false;
 let configModelListLoadToken = 0;
+let modelInfoRequestToken = 0;
+let currentModelInfo = null;
+let currentModelMeta = { providerId: '', model: '', allowSuggestions: false };
+
+function formatTokenCount(value) {
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric) || numeric <= 0) return '';
+  return Math.round(numeric).toLocaleString('en-US');
+}
+
+function modelInfoAvailable(info) {
+  if (!info || typeof info !== 'object') return false;
+  return info.contextLength != null || info.loadedContextLength != null ||
+    info.maxOutputTokens != null || typeof info.vision === 'boolean' ||
+    typeof info.tools === 'boolean' || info.family || info.parameterSize || info.quantization;
+}
+
+function renderModelInfoPanel() {
+  const panel = document.getElementById('model-info-panel');
+  if (!panel) return;
+  panel.innerHTML = '';
+  const info = currentModelInfo;
+  if (!info || (!modelInfoAvailable(info) && !info.error)) {
+    panel.hidden = true;
+    return;
+  }
+  const items = [];
+  const addItem = (label, value) => {
+    if (value == null || value === '') return;
+    items.push(createElement('div', { className: 'model-info-item' }, [
+      createElement('div', { className: 'model-info-label' }, label),
+      createElement('div', { className: 'model-info-value' }, String(value))
+    ]));
+  };
+
+  if (info.contextLength != null) addItem('Max context', `${formatTokenCount(info.contextLength)} tokens`);
+  if (info.loadedContextLength != null && info.loadedContextLength !== info.contextLength) {
+    addItem('Loaded context', `${formatTokenCount(info.loadedContextLength)} tokens`);
+  }
+  if (info.maxOutputTokens != null) addItem('Max output', `${formatTokenCount(info.maxOutputTokens)} tokens`);
+  if (typeof info.vision === 'boolean') addItem('Images', info.vision ? 'Supported' : 'Not supported');
+  if (typeof info.tools === 'boolean') addItem('Tool calling', info.tools ? 'Supported' : 'Not supported');
+  if (info.thinking) addItem('Thinking', 'Supported');
+  if (info.family) addItem('Model type', info.family);
+  if (info.parameterSize) addItem('Parameters', info.parameterSize);
+  if (info.quantization) addItem('Quantization', info.quantization);
+
+  if (items.length) {
+    panel.appendChild(createElement('div', { className: 'model-info-grid' }, items));
+  }
+  if (!items.length) {
+    panel.appendChild(createElement('div', { className: 'model-info-note' },
+      'The provider did not report model details (context length and capabilities are unknown).'));
+  } else if (info.providerId !== 'cohira-local') {
+    panel.appendChild(createElement('div', { className: 'model-info-note' },
+      'Reported by the provider. Values may be approximate or limited by server configuration.'));
+  }
+  panel.hidden = false;
+}
+
+function renderContextWindowInfo() {
+  const hint = document.getElementById('context-window-info');
+  const input = document.getElementById('context-window');
+  if (!hint || !input) return;
+  hint.innerHTML = '';
+  const info = currentModelInfo;
+  if (!info || info.contextLength == null) {
+    hint.textContent = '';
+    return;
+  }
+  const reported = Number(info.contextLength);
+  const current = Number(input.value);
+  const maxText = `${formatTokenCount(reported)} tokens`;
+  const text = document.createElement('span');
+  if (Number.isFinite(current) && current > reported) {
+    text.textContent = `Model reports a maximum of ${maxText}; the current value is above that and may be rejected or truncated.`;
+  } else {
+    text.textContent = `Model reports up to ${maxText}.`;
+  }
+  hint.appendChild(text);
+  if (!Number.isFinite(current) || current !== reported) {
+    const useMax = createElement('button', { type: 'button', className: 'inline-link-btn' }, 'Use maximum');
+    useMax.addEventListener('click', () => {
+      input.value = reported;
+      renderContextWindowInfo();
+    });
+    hint.appendChild(useMax);
+  }
+}
+
+function applyModelInfoSuggestions() {
+  if (!currentModelMeta.allowSuggestions) return;
+  const info = currentModelInfo;
+  if (!info) return;
+  const contextInput = document.getElementById('context-window');
+  if (contextInput && info.contextLength != null) {
+    contextInput.value = info.contextLength;
+  }
+  if (info.vision === true) {
+    const visionCheckbox = document.getElementById('vision-enabled');
+    if (visionCheckbox && !visionCheckbox.checked) visionCheckbox.checked = true;
+  }
+}
+
+async function refreshModelInfo(providerId, model, options = {}) {
+  const token = ++modelInfoRequestToken;
+  currentModelInfo = null;
+  currentModelMeta = {
+    providerId: providerId || '',
+    model: model || '',
+    allowSuggestions: options.allowSuggestions === true
+  };
+  renderModelInfoPanel();
+  renderContextWindowInfo();
+
+  if (!providerId || !model || typeof window.songApi?.getModelInfo !== 'function') return;
+  try {
+    const requestOptions = providerId === 'cohira-local' ? { roots: configuredLocalModelRoots() } : {};
+    const result = await window.songApi.getModelInfo(providerId, model, requestOptions);
+    if (token !== modelInfoRequestToken) return;
+    if (result?.success === false) {
+      currentModelInfo = { providerId, model, error: result.error?.message || 'Model information unavailable' };
+    } else {
+      currentModelInfo = result?.info || null;
+    }
+  } catch (err) {
+    if (token !== modelInfoRequestToken) return;
+    currentModelInfo = { providerId, model, error: err?.message || String(err) };
+  }
+  if (token !== modelInfoRequestToken) return;
+  applyModelInfoSuggestions();
+  renderModelInfoPanel();
+  renderContextWindowInfo();
+}
+
+function showModelReviewBanner(modelId) {
+  const banner = document.getElementById('model-review-banner');
+  if (!banner) return;
+  banner.textContent = `New model selected${modelId ? `: ${getModelDisplayName(modelId)}` : ''}. Review its settings below, then Save to confirm or adjust them.`;
+  banner.hidden = false;
+}
+
+function hideModelReviewBanner() {
+  const banner = document.getElementById('model-review-banner');
+  if (banner) {
+    banner.hidden = true;
+    banner.textContent = '';
+  }
+}
+
+async function applyModelReview(payload = {}) {
+  if (!payload || (!payload.modelId && !payload.providerId)) return;
+  let workspace = getCurrentWorkspace();
+  if (!workspace) return;
+  if (payload.workspaceId && typeof window.songApi?.getWorkspace === 'function') {
+    try {
+      const latest = await window.songApi.getWorkspace(payload.workspaceId);
+      if (latest) {
+        const index = workspaces.findIndex(item => item.id === latest.id);
+        if (index >= 0) workspaces[index] = latest;
+        workspace = latest;
+      }
+    } catch (_) { /* keep local copy */ }
+  }
+  normalizeModelSlots(workspace);
+  const selectedModel = workspace.model || getActiveModelSlot(workspace)?.model || '';
+  const reviewModel = payload.modelId || '';
+  if (reviewModel && reviewModel !== selectedModel) {
+    const slot = workspace.modelSlots.find(candidate => candidate.model === reviewModel &&
+      (!payload.providerId || candidate.provider === payload.providerId));
+    if (slot) {
+      await selectModelSlot(slot.id);
+    }
+  }
+  showModelReviewBanner(reviewModel || selectedModel);
+  const providerId = payload.providerId || currentProvider || workspace.provider || 'ollama';
+  const modelId = reviewModel || selectedModel;
+  if (modelId) {
+    const saved = getModelGenSettings(workspace, providerId, modelId);
+    await refreshModelInfo(providerId, modelId, { allowSuggestions: !saved });
+  }
+}
 
 function modelGenSettings(workspace = getCurrentWorkspace()) {
   return (workspace && typeof workspace.modelGenSettings === 'object' && workspace.modelGenSettings)
@@ -164,6 +347,28 @@ function modelGenSettings(workspace = getCurrentWorkspace()) {
 function genSettingsKey(providerId, model) {
   return `${providerId}::${model || ''}`;
 }
+
+function clampedVisionLimit(value, fallback, max) {
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric) || numeric <= 0) return fallback;
+  return Math.max(1, Math.min(max, Math.floor(numeric)));
+}
+
+function readVisionLimitsFromForm(settings = {}) {
+  return {
+    visionMaxImages: clampedVisionLimit(settings.visionMaxImages, VISION_LIMIT_DEFAULTS.visionMaxImages, 64),
+    visionMaxImageMegabytes: clampedVisionLimit(settings.visionMaxImageMegabytes, VISION_LIMIT_DEFAULTS.visionMaxImageMegabytes, 200)
+  };
+}
+
+function applyVisionLimitsToForm(settings = {}) {
+  const limits = readVisionLimitsFromForm(settings);
+  const imagesInput = document.getElementById('vision-max-images');
+  const megabytesInput = document.getElementById('vision-max-image-mb');
+  if (imagesInput) imagesInput.value = limits.visionMaxImages;
+  if (megabytesInput) megabytesInput.value = limits.visionMaxImageMegabytes;
+}
+
 
 function getModelGenSettings(workspace = getCurrentWorkspace(), providerId, model) {
   const store = modelGenSettings(workspace);
@@ -270,6 +475,7 @@ async function saveOpenaiApiThinking(event) {
 async function applyModelGenSettingsToForm(providerId, model) {
   const workspace = getCurrentWorkspace();
   const saved = getModelGenSettings(workspace, providerId, model);
+  let allowSuggestions = false;
 
   let values;
   if (saved) {
@@ -280,6 +486,7 @@ async function applyModelGenSettingsToForm(providerId, model) {
     try {
       providerDefaults = await window.songApi.getProviderDefaultSettings(providerId) || {};
     } catch (err) { /* ignore */ }
+    allowSuggestions = true;
     values = {
       temperature: providerDefaults.temperature ?? 0.7,
       maxTokens: providerDefaults.maxTokens ?? 4096,
@@ -303,6 +510,8 @@ async function applyModelGenSettingsToForm(providerId, model) {
   document.getElementById('presence-penalty').value = values.presencePenalty ?? 0;
   document.getElementById('presence-penalty-value').textContent = values.presencePenalty ?? 0;
   document.getElementById('vision-enabled').checked = values.visionEnabled === true;
+  applyVisionLimitsToForm(values);
+  await refreshModelInfo(providerId, model, { allowSuggestions });
 }
 
 /**
@@ -317,7 +526,11 @@ function readGenSettingsFromForm() {
     topK: parseInt(document.getElementById('top-k').value, 10) || null,
     frequencyPenalty: parseFloat(document.getElementById('frequency-penalty').value),
     presencePenalty: parseFloat(document.getElementById('presence-penalty').value),
-    visionEnabled: document.getElementById('vision-enabled').checked
+    visionEnabled: document.getElementById('vision-enabled').checked,
+    ...readVisionLimitsFromForm({
+      visionMaxImages: document.getElementById('vision-max-images')?.value,
+      visionMaxImageMegabytes: document.getElementById('vision-max-image-mb')?.value
+    })
   };
 }
 
@@ -681,6 +894,7 @@ async function initModelsTab() {
       updateOpenaiApiThinkingControl(providerId, activeSlot.model, workspace);
       // Restore the newly-selected model's saved gen settings (or provider defaults).
       await applyModelGenSettingsToForm(providerId, e.target.value);
+      hideModelReviewBanner();
       renderModelSlots();
       updateModelSummary(workspace);
       try {
@@ -891,7 +1105,9 @@ async function selectWorkspace(workspaceId) {
   document.getElementById('show-reasoning').checked = config.showReasoning || false;
   document.getElementById('enable-streaming').checked = config.streamEnabled !== false;
   document.getElementById('allow-remote-images').checked = config.allowRemoteImages === true;
-  document.getElementById('vision-enabled').checked = getModelGenSettings(workspace, config.provider, config.model)?.visionEnabled === true;
+  const savedModelSettings = getModelGenSettings(workspace, config.provider, config.model) || {};
+  document.getElementById('vision-enabled').checked = savedModelSettings.visionEnabled === true;
+  applyVisionLimitsToForm(savedModelSettings);
   document.getElementById('context-display').checked = !!config.contextDisplay;
 
   // Wait for providers to be loaded before selecting
@@ -908,6 +1124,17 @@ async function selectWorkspace(workspaceId) {
 
   updateOpenaiApiThinkingControl(workspace.provider, workspace.model, workspace);
   await refreshOpenaiApiThinkingControl();
+
+  const activeSlotForInfo = getActiveModelSlot(workspace);
+  const infoProvider = activeSlotForInfo?.provider || workspace.provider || currentProvider || 'ollama';
+  const infoModel = activeSlotForInfo?.model || workspace.model || '';
+  if (infoModel) {
+    await refreshModelInfo(infoProvider, infoModel, { allowSuggestions: false });
+  } else {
+    currentModelInfo = null;
+    renderModelInfoPanel();
+    renderContextWindowInfo();
+  }
 
   console.log('[Config] selectWorkspace completed for:', workspaceId);
 }
@@ -994,6 +1221,9 @@ async function selectModelSlot(slotId) {
 
   await selectProvider(slot.provider || 'ollama', { skipSlotUpdate: true });
   setModelSelectValue(slot.model || '');
+  const selectedProvider = slot.provider || currentProvider || workspace.provider || 'ollama';
+  const savedSettings = getModelGenSettings(workspace, selectedProvider, slot.model || '');
+  await refreshModelInfo(selectedProvider, slot.model || '', { allowSuggestions: !savedSettings });
   renderModelSlots();
   updateModelSummary(workspace);
 }
@@ -1643,6 +1873,7 @@ async function saveModelConfig() {
     config.modelGenSettings = workspace?.modelGenSettings || null;
     await window.songApi.updateWorkspace(currentWorkspaceId, config);
 
+    hideModelReviewBanner();
     // Update local state - workspace data is flat, update directly
     const updatedWorkspace = workspaces.find(w => w.id === currentWorkspaceId);
     if (updatedWorkspace) {

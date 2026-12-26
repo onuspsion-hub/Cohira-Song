@@ -79,6 +79,7 @@ contextBridge.exposeInMainWorld('songApi', {
   testProvider: (id) => ipcRenderer.invoke('provider:test', id),
   listModels: (id) => ipcRenderer.invoke('provider:list-models', id),
   getOllamaThinking: (model) => ipcRenderer.invoke('provider:ollama-thinking', model),
+  getModelInfo: (providerId, model, options) => ipcRenderer.invoke('provider:model-info', providerId, model, options || {}),
   listLocalModels: (options) => ipcRenderer.invoke('local-models:list', options),
   searchHuggingFaceModels: (options) => ipcRenderer.invoke('huggingface:search-models', options),
   downloadHuggingFaceModel: (options) => ipcRenderer.invoke('huggingface:download-model', options),
@@ -95,6 +96,11 @@ contextBridge.exposeInMainWorld('songApi', {
 
   // Model Configuration window
   openModelConfig: (currentWorkspaceId) => ipcRenderer.invoke('open-model-config', currentWorkspaceId),
+  openConfigReview: (payload) => ipcRenderer.invoke('config:review-model', payload),
+  onConfigReviewModel: (callback) => {
+    ipcRenderer.on('config:review-model', (event, payload) => callback(payload));
+    return () => ipcRenderer.removeAllListeners('config:review-model');
+  },
   getActiveWorkspace: () => ipcRenderer.invoke('workspace:get-active'),
 
   // Theme Configuration window

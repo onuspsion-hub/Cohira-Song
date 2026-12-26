@@ -203,11 +203,20 @@ async function handleShellModelChange() {
     workspace.model = modelId;
     applyShellCohiraLocalModelRuntime(workspace, activeSlot, modelId);
 
+    const seenBefore = !!shellGenSettingsFor(workspace, selectedProviderId, modelId);
+
     await restoreShellGenSettings(workspace, selectedProviderId, modelId);
     await saveShellWorkspaceModelSelection(workspace);
     if (workspaceId !== currentWorkspaceId) return;
     refreshShellThinking(shellCurrentWorkspace, selectedProviderId, modelId);
     appendSystemMessage(modelId ? `Model: ${shellModelLabel(modelId)}` : 'Model cleared');
+
+    // A model this workspace has never saved settings for is still using
+    // guessed defaults. Open Configuration so the user reviews it before
+    // using it blind.
+    if (modelId && !seenBefore && window.songApi?.openConfigReview) {
+      await window.songApi.openConfigReview({ workspaceId, providerId: selectedProviderId, modelId });
+    }
   } catch (err) {
     console.warn('[Renderer] Model selection failed:', err);
     if (workspaceId === currentWorkspaceId) await syncShellSelectorsToWorkspace(workspaceId);

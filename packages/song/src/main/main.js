@@ -972,6 +972,15 @@ function registerWorkspaceHandlers() {
     }
   });
 
+  ipcMain.handle('provider:model-info', async (_event, providerId, model, options = {}) => {
+    try {
+      const info = await providers.getModelInfo(providerId, model, options || {});
+      return { success: true, info };
+    } catch (err) {
+      return { success: false, error: { message: err.message || String(err) } };
+    }
+  });
+
   ipcMain.handle('local-models:list', async (_event, options = {}) => {
     try {
       return { success: true, models: localModelCatalog.listLocalModels(options || {}) };

@@ -2343,11 +2343,11 @@ async _sendMessageInternal(content, options = {}) {
         if (m.role === 'tool') {
           this._restoreToolResultStash(m.metadata?.stashName, m.content);
           if (incompleteCalls.has(m)) {
-            historyMsgs.unshift({ role: 'user', content: `Interrupted tool ${m.metadata?.toolName || 'call'} returned:\n${contentStr}`, imageAttachments: m.metadata?.imageAttachments });
+            historyMsgs.unshift({ role: 'user', syntheticImage: true, content: `Interrupted tool ${m.metadata?.toolName || 'call'} returned:\n${contentStr}`, imageAttachments: m.metadata?.imageAttachments });
             continue;
           }
           if (m.metadata?.toolName === 'image_open' && m.metadata.imageAttachments?.length && !pairedResults.has(m)) {
-            historyMsgs.unshift({ role: 'user', content: `Previously opened image: ${m.metadata.imageAttachments.map(image => image.name).join(', ')}`, imageAttachments: m.metadata.imageAttachments });
+            historyMsgs.unshift({ role: 'user', syntheticImage: true, content: `Previously opened image: ${m.metadata.imageAttachments.map(image => image.name).join(', ')}`, imageAttachments: m.metadata.imageAttachments });
             continue;
           }
           // Skip tool messages that are just placeholders/summaries (from old inline creation)
@@ -2431,7 +2431,7 @@ async _sendMessageInternal(content, options = {}) {
         });
         if (Array.isArray(m.imageAttachments)) pendingHistoryImages.push(...m.imageAttachments);
         if (pendingHistoryImages.length && historyMsgs[historyIndex + 1]?.role !== 'tool') {
-          messages.push({ role: 'user', content: 'Images opened by the image_open tool:', _songImages: pendingHistoryImages });
+          messages.push({ role: 'user', content: 'Images opened by the image_open tool:', _songImages: pendingHistoryImages, _songSyntheticImage: true });
           pendingHistoryImages = [];
         }
       } else if (m.role === 'assistant' && m.tool_calls && Array.isArray(m.tool_calls)) {
@@ -2460,7 +2460,13 @@ async _sendMessageInternal(content, options = {}) {
           tool_calls: formattedToolCalls
         });
       } else {
-        messages.push({ role: m.role, content: m.content, ...(typeof m.wireReasoning === 'string' && m.wireReasoning ? { reasoning_content: m.wireReasoning } : {}), ...(m.imageAttachments?.length ? { _songImages: m.imageAttachments } : {}) });
+        messages.push({
+          role: m.role,
+          content: m.content,
+          ...(typeof m.wireReasoning === 'string' && m.wireReasoning ? { reasoning_content: m.wireReasoning } : {}),
+          ...(m.imageAttachments?.length ? { _songImages: m.imageAttachments } : {}),
+          ...(m.syntheticImage ? { _songSyntheticImage: true } : {})
+        });
       }
     }
     
@@ -2720,14 +2726,27 @@ async _sendMessageInternal(content, options = {}) {
         }, '[ChatView] Body before JSON.stringify');
       }
       
+      const visionLimits = images.visionLimits(workspace, provider.id, workspace.model || model);
+      if (canSendImages) {
+        // Keep the current turn's images and retain older turns newest-first
+        // while they fit the per-model limits. Anything dropped becomes a
+        // text placeholder so the model keeps the context of what it saw.
+        // Runs before the budget fit so token estimates reflect what is sent.
+        body.messages = images.retainImages(body.messages, visionLimits);
+      }
       self._fitActiveRequestToBudget(body, workspace, msgs);
 
       const hasImages = body.messages.some(message => Array.isArray(message._songImages) && message._songImages.length);
       if (hasImages && canSendImages) {
         const imageRoot = require('electron').app.getPath('userData');
-        body.messages = images.providerMessages(body.messages, { root: imageRoot, workspaceId: self.workspaceId, nativeOllama: usesNativeOllamaApi });
+        body.messages = images.providerMessages(body.messages, {
+          root: imageRoot,
+          workspaceId: self.workspaceId,
+          nativeOllama: usesNativeOllamaApi,
+          ...visionLimits
+        });
       } else if (hasImages) {
-        body.messages = body.messages.map(({ _songImages, ...message }) => message);
+        body.messages = body.messages.map(({ _songImages, _songSyntheticImage, ...message }) => message);
       }
 
       if (pendingReplaySnapshot) {

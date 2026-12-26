@@ -177,6 +177,56 @@ async function main() {
   fs.writeFileSync(oversized, Buffer.alloc(images.MAX_IMAGE_BYTES + 1));
   assert.throws(() => images.readImage(oversized), /10 MB/);
 
+  // Per-model vision limits and request-time image selection.
+  const imgA = { name: 'a.png', mimeType: 'image/png', size: 100, path: 'p' };
+  const imgB = { name: 'b.png', mimeType: 'image/png', size: 200, path: 'p' };
+  const imgC = { name: 'c.png', mimeType: 'image/png', size: 300, path: 'p' };
+  const many = 20 * 1024 * 1024;
+  const imageTurnMsgs = [
+    { role: 'system', content: 'sys' },
+    { role: 'user', content: 'first', _songImages: [imgA] },
+    { role: 'assistant', content: 'ok' },
+    { role: 'user', content: 'second', _songImages: [imgB] },
+    { role: 'assistant', content: 'ok2' },
+    { role: 'user', content: 'third', _songImages: [imgC] }
+  ];
+  const keptAll = images.retainImages(imageTurnMsgs, { maxImages: 8, maxImageBytes: many });
+  assert.strictEqual(keptAll[1]._songImages[0], imgA);
+  assert.strictEqual(keptAll[3]._songImages[0], imgB);
+  assert.strictEqual(keptAll[5]._songImages[0], imgC);
+  assert.ok(imageTurnMsgs[1]._songImages && 'input array is not mutated');
+  const limited = images.retainImages(imageTurnMsgs, { maxImages: 2, maxImageBytes: many });
+  assert.ok(!limited[1]._songImages);
+  assert.ok(limited[1].content.includes('first'));
+  assert.ok(limited[1].content.includes('"a.png"') && limited[1].content.includes('not re-sent'));
+  assert.strictEqual(limited[3]._songImages[0], imgB);
+  assert.strictEqual(limited[5]._songImages[0], imgC);
+  const byteLimited = images.retainImages(imageTurnMsgs, { maxImages: 8, maxImageBytes: 500 });
+  assert.ok(!byteLimited[1]._songImages, 'older image dropped when byte limit would be exceeded');
+  assert.strictEqual(byteLimited[3]._songImages[0], imgB);
+  assert.strictEqual(byteLimited[5]._songImages[0], imgC);
+  const syntheticMsgs = [
+    { role: 'user', content: 'earlier', _songImages: [imgA] },
+    { role: 'assistant', content: 'x' },
+    { role: 'user', content: 'look' },
+    { role: 'assistant', content: '', tool_calls: [{ id: 'c1', type: 'function', function: { name: 'image_open', arguments: '{}' } }] },
+    { role: 'tool', tool_call_id: 'c1', content: 'opened' },
+    { role: 'user', content: 'Images opened by the image_open tool:', _songImages: [imgB], _songSyntheticImage: true }
+  ];
+  const syntheticKept = images.retainImages(syntheticMsgs, { maxImages: 1, maxImageBytes: many });
+  assert.ok(!syntheticKept[0]._songImages, 'old turn image dropped');
+  assert.strictEqual(syntheticKept[5]._songImages[0], imgB, 'tool-loop image protected');
+  assert.ok(syntheticKept[5]._songSyntheticImage, 'synthetic marker preserved for loop detection');
+  assert.deepStrictEqual(
+    images.visionLimits({ modelGenSettings: { 'ollama::m': { visionMaxImages: 3, visionMaxImageMegabytes: 5 } } }, 'ollama', 'm'),
+    { maxImages: 3, maxImageBytes: 5 * 1024 * 1024 }
+  );
+  assert.deepStrictEqual(images.visionLimits({}, 'ollama', 'm'), { maxImages: 8, maxImageBytes: many });
+  assert.deepStrictEqual(
+    images.visionLimits({ modelGenSettings: { 'ollama::m': { visionMaxImages: 0, visionMaxImageMegabytes: -1 } } }, 'ollama', 'm'),
+    { maxImages: 8, maxImageBytes: many }
+  );
+
   const requests = [];
   let toolRequest = false;
   let modelListAvailable = true;

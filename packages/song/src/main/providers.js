@@ -212,45 +212,355 @@ async function listModels(providerId) {
   return provider.models;
 }
 
-async function getOllamaThinking(model, provider = getProvider('ollama')) {
-  if (!provider?.endpoint || typeof model !== 'string' || !model.trim()) {
-    throw new Error('An Ollama endpoint and model are required');
-  }
-  const url = new URL('/api/show', provider.endpoint);
-  const client = url.protocol === 'https:' ? https : http;
-  const body = JSON.stringify({ model });
+// ============================================
+// MODEL METADATA
+// ============================================
+// Best-effort discovery of context length, modalities, and model details from
+// the provider. Adapters swallow individual failures and return only what the
+// server actually reported; nothing here blocks model selection or saving.
+
+const MODEL_INFO_CACHE_TTL_MS = 5 * 60 * 1000;
+const MODEL_INFO_FAILURE_TTL_MS = 30 * 1000;
+const modelInfoCache = new Map();
+
+function positiveNumber(value) {
+  const numeric = Number(value);
+  return Number.isFinite(numeric) && numeric > 0 ? numeric : null;
+}
+
+function httpRequestJson(url, { method = 'GET', body = null, headers = {}, timeoutMs = 4000, apiKey = '' } = {}) {
   return new Promise((resolve, reject) => {
-    const req = client.request(url, {
-      method: 'POST',
-      timeout: 5000,
-      headers: {
-        'Content-Type': 'application/json',
-        ...(provider.apiKey ? { Authorization: `Bearer ${provider.apiKey}` } : {})
-      }
-    }, res => {
+    let parsed;
+    try {
+      parsed = url instanceof URL ? url : new URL(url);
+    } catch (err) {
+      reject(err);
+      return;
+    }
+    const client = parsed.protocol === 'https:' ? https : http;
+    const payload = body == null ? null : (typeof body === 'string' ? body : JSON.stringify(body));
+    const requestHeaders = { Accept: 'application/json', ...headers };
+    if (payload != null) {
+      requestHeaders['Content-Type'] = 'application/json';
+      requestHeaders['Content-Length'] = Buffer.byteLength(payload);
+    }
+    if (apiKey && !requestHeaders.Authorization && !requestHeaders['x-api-key']) {
+      requestHeaders.Authorization = `Bearer ${apiKey}`;
+    }
+    const req = client.request(parsed, { method, timeout: timeoutMs, headers: requestHeaders }, res => {
       let data = '';
+      res.setEncoding('utf8');
       res.on('data', chunk => { data += chunk; });
       res.on('error', reject);
       res.on('end', () => {
         if (res.statusCode < 200 || res.statusCode >= 300) {
-          reject(new Error(`Ollama model information returned ${res.statusCode}`));
+          reject(new Error(`Request failed with status ${res.statusCode}`));
           return;
         }
         try {
-          const thinking = JSON.parse(data).thinking;
-          resolve(thinking && Array.isArray(thinking.values) ? {
-            values: thinking.values.filter(value => typeof value === 'boolean' || (typeof value === 'string' && value.length > 0)),
-            default: thinking.default
-          } : null);
+          resolve(data ? JSON.parse(data) : {});
         } catch (err) {
-          reject(err);
+          reject(new Error(`Invalid JSON response: ${err.message}`));
         }
       });
     });
     req.on('error', reject);
-    req.on('timeout', () => req.destroy(new Error('Ollama model information timed out')));
-    req.end(body);
+    req.on('timeout', () => req.destroy(new Error('Request timed out')));
+    req.end(payload == null ? undefined : payload);
   });
+}
+
+async function fetchOllamaShow(model, provider = getProvider('ollama')) {
+  if (!provider?.endpoint || typeof model !== 'string' || !model.trim()) {
+    throw new Error('An Ollama endpoint and model are required');
+  }
+  return httpRequestJson(new URL('/api/show', provider.endpoint), {
+    method: 'POST',
+    body: { model },
+    timeoutMs: 5000,
+    apiKey: provider.apiKey
+  });
+}
+
+async function getOllamaThinking(model, provider = getProvider('ollama')) {
+  if (!provider?.endpoint || typeof model !== 'string' || !model.trim()) {
+    throw new Error('An Ollama endpoint and model are required');
+  }
+  const show = await fetchOllamaShow(model, provider);
+  const thinking = show?.thinking;
+  return thinking && Array.isArray(thinking.values) ? {
+    values: thinking.values.filter(value => typeof value === 'boolean' || (typeof value === 'string' && value.length > 0)),
+    default: thinking.default
+  } : null;
+}
+
+function parseOllamaModelInfo(show) {
+  if (!show || typeof show !== 'object') return {};
+  const modelInfo = show.model_info && typeof show.model_info === 'object' ? show.model_info : {};
+  const architecture = typeof modelInfo['general.architecture'] === 'string'
+    ? modelInfo['general.architecture']
+    : '';
+  let contextLength = architecture ? positiveNumber(modelInfo[`${architecture}.context_length`]) : null;
+  if (contextLength == null) {
+    for (const [key, value] of Object.entries(modelInfo)) {
+      if (!/\.context_length$/.test(key) || /(?:vision|clip|projector|audio)/i.test(key)) continue;
+      contextLength = positiveNumber(value);
+      if (contextLength != null) break;
+    }
+  }
+  const capabilities = Array.isArray(show.capabilities) ? show.capabilities.map(String) : null;
+  const details = show.details && typeof show.details === 'object' ? show.details : {};
+  const thinking = show.thinking && Array.isArray(show.thinking.values) ? {
+    values: show.thinking.values.filter(value => typeof value === 'boolean' || (typeof value === 'string' && value.length > 0)),
+    default: show.thinking.default
+  } : null;
+  return {
+    contextLength,
+    vision: capabilities ? capabilities.includes('vision') : null,
+    tools: capabilities ? capabilities.includes('tools') : null,
+    thinking,
+    family: typeof details.family === 'string' ? details.family : null,
+    parameterSize: typeof details.parameter_size === 'string' ? details.parameter_size : null,
+    quantization: typeof details.quantization_level === 'string' ? details.quantization_level : null
+  };
+}
+
+async function fetchOllamaModelInfo(model, provider) {
+  const show = await fetchOllamaShow(model, provider);
+  return parseOllamaModelInfo(show);
+}
+
+function parseLmStudioModelInfo(entry) {
+  if (!entry || typeof entry !== 'object') return {};
+  const type = typeof entry.type === 'string' ? entry.type.toLowerCase() : '';
+  return {
+    contextLength: positiveNumber(entry.max_context_length) ?? positiveNumber(entry.loaded_context_length),
+    loadedContextLength: positiveNumber(entry.loaded_context_length),
+    vision: type === 'vlm' ? true : (type === 'llm' ? false : null),
+    family: typeof entry.arch === 'string' ? entry.arch : null,
+    quantization: typeof entry.quantization === 'string' ? entry.quantization : null
+  };
+}
+
+async function fetchLmStudioModelInfo(model, provider) {
+  if (!provider?.endpoint) throw new Error('An LM Studio endpoint is required');
+  try {
+    const entry = await httpRequestJson(new URL(`/api/v0/models/${encodeURIComponent(model)}`, provider.endpoint), {
+      timeoutMs: 3000,
+      apiKey: provider.apiKey
+    });
+    return parseLmStudioModelInfo(entry);
+  } catch (_) {
+    const payload = await httpRequestJson(new URL('/api/v0/models', provider.endpoint), {
+      timeoutMs: 3000,
+      apiKey: provider.apiKey
+    });
+    const entries = Array.isArray(payload?.data) ? payload.data : [];
+    const entry = entries.find(item => item?.id === model || item?.name === model);
+    return parseLmStudioModelInfo(entry);
+  }
+}
+
+async function fetchLlamaCppModelInfo(model, provider) {
+  if (!provider?.endpoint) throw new Error('A Llama.cpp endpoint is required');
+  const modelsPath = provider.modelsEndpoint || getProviderDefinition(provider.id)?.modelsEndpoint || '/v1/models';
+  const [modelsResult, propsResult] = await Promise.allSettled([
+    httpRequestJson(new URL(modelsPath, provider.endpoint), { timeoutMs: 3000, apiKey: provider.apiKey }),
+    httpRequestJson(new URL('/props', provider.endpoint), { timeoutMs: 3000, apiKey: provider.apiKey })
+  ]);
+  if (modelsResult.status === 'rejected' && propsResult.status === 'rejected') {
+    throw modelsResult.reason;
+  }
+  let contextLength = null;
+  let loadedContextLength = null;
+  let vision = null;
+  let family = null;
+  if (propsResult.status === 'fulfilled') {
+    const props = propsResult.value || {};
+    loadedContextLength = positiveNumber(props.default_generation_settings?.n_ctx) ?? positiveNumber(props.n_ctx);
+    if (typeof props.modalities?.vision === 'boolean') vision = props.modalities.vision;
+  }
+  if (modelsResult.status === 'fulfilled') {
+    const payload = modelsResult.value || {};
+    const entries = Array.isArray(payload.data) ? payload.data
+      : (Array.isArray(payload.models) ? payload.models : []);
+    const entry = entries.find(item => (item?.id || item?.model || item?.name) === model) || {};
+    const meta = entry.meta && typeof entry.meta === 'object' ? entry.meta : {};
+    contextLength = positiveNumber(meta.n_ctx_train) ?? positiveNumber(entry.n_ctx_train) ?? positiveNumber(entry.context_length);
+    family = typeof meta.general?.architecture === 'string'
+      ? meta.general.architecture
+      : (typeof meta.architecture === 'string' ? meta.architecture : null);
+    if (typeof meta.vision === 'boolean' && vision == null) vision = meta.vision;
+  }
+  if (contextLength == null && loadedContextLength != null) contextLength = loadedContextLength;
+  return { contextLength, loadedContextLength, vision, family };
+}
+
+async function fetchVllmModelInfo(model, provider) {
+  if (!provider?.endpoint) throw new Error('A vLLM endpoint is required');
+  const modelsPath = provider.modelsEndpoint || getProviderDefinition(provider.id)?.modelsEndpoint || '/v1/models';
+  const payload = await httpRequestJson(new URL(modelsPath, provider.endpoint), {
+    timeoutMs: 4000,
+    apiKey: provider.apiKey
+  });
+  const entries = Array.isArray(payload?.data) ? payload.data
+    : (Array.isArray(payload?.models) ? payload.models : []);
+  const entry = entries.find(item => (item?.id || item?.model || item?.name) === model) || {};
+  return {
+    contextLength: positiveNumber(entry.max_model_len) ?? positiveNumber(entry.context_length) ?? positiveNumber(entry.max_context_length),
+    maxOutputTokens: positiveNumber(entry.max_tokens) ?? positiveNumber(entry.max_output_tokens),
+    vision: typeof entry.vision === 'boolean' ? entry.vision : null,
+    tools: typeof entry.tools === 'boolean' ? entry.tools : null,
+    family: typeof entry.architecture === 'string' ? entry.architecture : null,
+    quantization: typeof entry.quantization === 'string' ? entry.quantization : null
+  };
+}
+
+function parseOpenRouterModelInfo(entry) {
+  if (!entry || typeof entry !== 'object') return {};
+  const modalities = Array.isArray(entry.architecture?.input_modalities)
+    ? entry.architecture.input_modalities.map(String)
+    : null;
+  const parameters = Array.isArray(entry.supported_parameters)
+    ? entry.supported_parameters.map(String)
+    : null;
+  return {
+    contextLength: positiveNumber(entry.context_length) ?? positiveNumber(entry.top_provider?.context_length),
+    maxOutputTokens: positiveNumber(entry.top_provider?.max_completion_tokens),
+    vision: modalities ? modalities.includes('image') : null,
+    tools: parameters ? parameters.includes('tools') : null,
+    family: typeof entry.architecture?.modality === 'string' ? entry.architecture.modality : null,
+    quantization: typeof entry.quantization === 'string' ? entry.quantization : null
+  };
+}
+
+async function fetchOpenRouterModelInfo(model, provider) {
+  if (!provider?.endpoint) throw new Error('An OpenRouter endpoint is required');
+  const modelsPath = provider.modelsEndpoint || '/api/v1/models';
+  const payload = await httpRequestJson(new URL(modelsPath, provider.endpoint), {
+    timeoutMs: 5000,
+    apiKey: provider.apiKey,
+    headers: { 'HTTP-Referer': 'https://cohira.local', 'X-Title': 'Cohira' }
+  });
+  const entries = Array.isArray(payload?.data) ? payload.data : [];
+  const entry = entries.find(item => item?.id === model || item?.canonical_slug === model);
+  return parseOpenRouterModelInfo(entry);
+}
+
+async function fetchOpenAICompatibleModelInfo(model, provider) {
+  if (!provider?.endpoint) throw new Error('A provider endpoint is required');
+  const modelsPath = provider.modelsEndpoint || getProviderDefinition(provider.id)?.modelsEndpoint || '/v1/models';
+  const payload = await httpRequestJson(new URL(modelsPath, provider.endpoint), {
+    timeoutMs: 4000,
+    apiKey: provider.apiKey
+  });
+  const entries = Array.isArray(payload?.data) ? payload.data
+    : (Array.isArray(payload?.models) ? payload.models : []);
+  const entry = entries.find(item => (item?.id || item?.model || item?.name) === model);
+  if (!entry) return {};
+  const modalities = Array.isArray(entry.architecture?.input_modalities)
+    ? entry.architecture.input_modalities.map(String)
+    : (Array.isArray(entry.modalities) ? entry.modalities.map(String) : null);
+  const parameters = Array.isArray(entry.supported_parameters) ? entry.supported_parameters.map(String) : null;
+  return {
+    contextLength: positiveNumber(entry.max_model_len) ?? positiveNumber(entry.context_length) ??
+      positiveNumber(entry.max_context_length) ?? positiveNumber(entry.context_window) ??
+      positiveNumber(entry.max_position_embeddings),
+    maxOutputTokens: positiveNumber(entry.max_completion_tokens) ?? positiveNumber(entry.max_output_tokens),
+    vision: modalities ? modalities.includes('image') : null,
+    tools: parameters ? parameters.includes('tools') : null,
+    family: typeof entry.architecture === 'string' ? entry.architecture
+      : (typeof entry.arch === 'string' ? entry.arch : null),
+    quantization: typeof entry.quantization === 'string' ? entry.quantization : null
+  };
+}
+
+async function fetchCohiraLocalModelInfo(model, provider, options = {}) {
+  const localModelCatalog = require('./localModelCatalog');
+  return localModelCatalog.readLocalModelInfo(model, { roots: options.roots });
+}
+
+function modelInfoAdapterFor(provider) {
+  if (!provider) return null;
+  switch (provider.id) {
+    case 'ollama': return fetchOllamaModelInfo;
+    case 'lmstudio': return fetchLmStudioModelInfo;
+    case 'llama_cpp': return fetchLlamaCppModelInfo;
+    case 'vllm': return fetchVllmModelInfo;
+    case 'openrouter': return fetchOpenRouterModelInfo;
+    case 'cohira-local': return fetchCohiraLocalModelInfo;
+    default:
+      if (provider.apiFormat === 'managed-local') return fetchCohiraLocalModelInfo;
+      if (provider.apiFormat === 'openai-compatible') return fetchOpenAICompatibleModelInfo;
+      return null;
+  }
+}
+
+function emptyModelInfo(providerId, model) {
+  return {
+    providerId,
+    model,
+    contextLength: null,
+    loadedContextLength: null,
+    maxOutputTokens: null,
+    vision: null,
+    tools: null,
+    thinking: null,
+    family: null,
+    parameterSize: null,
+    quantization: null,
+    source: providerId,
+    error: null
+  };
+}
+
+async function getModelInfo(providerId, model, options = {}) {
+  const normalizedId = normalizeProviderId(providerId) || providerId;
+  const provider = getProvider(normalizedId);
+  if (!provider) {
+    throw wrap(new Error(`Provider not found: ${providerId}`), codes.PROVIDER_NOT_FOUND, { providerId });
+  }
+  if (typeof model !== 'string' || !model.trim()) {
+    throw new Error('A model is required');
+  }
+  const modelName = model.trim();
+  const roots = Array.isArray(options.roots) ? options.roots.filter(Boolean) : [];
+  const rootsKey = normalizedId === 'cohira-local' && roots.length ? `::roots=${roots.join('|')}` : '';
+  const cacheKey = `${normalizedId}::${modelName}${rootsKey}`;
+  const now = Date.now();
+  const cached = modelInfoCache.get(cacheKey);
+  if (!options.refresh && cached && cached.expiresAt > now) {
+    return cached.info;
+  }
+  const info = emptyModelInfo(normalizedId, modelName);
+  let found = false;
+  try {
+    const adapter = modelInfoAdapterFor(provider);
+    if (adapter) {
+      const partial = await adapter(modelName, provider, { ...options, roots });
+      if (partial) {
+        found = true;
+        Object.assign(info, partial, { providerId: normalizedId, model: modelName, source: normalizedId });
+      }
+    }
+  } catch (err) {
+    info.error = err?.message || String(err);
+    logger.debug({ providerId: normalizedId, model: modelName, err: info.error }, '[Provider] Model info lookup failed');
+  }
+  const ttl = info.error || !found ? MODEL_INFO_FAILURE_TTL_MS : MODEL_INFO_CACHE_TTL_MS;
+  modelInfoCache.set(cacheKey, { info, expiresAt: now + ttl });
+  return info;
+}
+
+function clearModelInfoCache(providerId) {
+  if (!providerId) {
+    modelInfoCache.clear();
+    return;
+  }
+  const normalizedId = normalizeProviderId(providerId) || providerId;
+  for (const key of Array.from(modelInfoCache.keys())) {
+    if (key.startsWith(`${normalizedId}::`)) modelInfoCache.delete(key);
+  }
 }
 
 /**
@@ -355,6 +665,7 @@ function updateProvider(providerId, config) {
   }
 
   Object.assign(providers[normalizedId], normalizedConfig);
+  clearModelInfoCache(normalizedId);
   emitter.emit('provider-updated', normalizedId);
   return providers[normalizedId];
 }
@@ -468,6 +779,8 @@ module.exports = {
   getProvider,
   listProviders,
   listModels,
+  getModelInfo,
+  clearModelInfoCache,
   getOllamaThinking,
   updateProvider,
   normalizeProviderId,
