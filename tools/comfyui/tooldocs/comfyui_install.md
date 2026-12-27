@@ -8,10 +8,11 @@ not running, or when an action returns a "model not found" error.
 
 1. [Installing ComfyUI](#installing-comfyui)
 2. [The ComfyUI-GGUF custom node](#the-comfyui-gguf-custom-node)
-3. [Model catalog (what each action needs)](#model-catalog)
-4. [Downloading models with `hf`](#downloading-models-with-hf)
-5. [Guiding the user through install](#guiding-the-user-through-install)
-6. [Verifying everything is ready](#verifying-everything-is-ready)
+3. [The bundled canvas node (`song_canvas_bridge`)](#the-bundled-canvas-node-song_canvas_bridge)
+4. [Model catalog (what each action needs)](#model-catalog)
+5. [Downloading models with `hf`](#downloading-models-with-hf)
+6. [Guiding the user through install](#guiding-the-user-through-install)
+7. [Verifying everything is ready](#verifying-everything-is-ready)
 
 ---
 
@@ -69,6 +70,22 @@ cd ComfyUI-GGUF
 
 Use the **leejet** fork (not the older `city96` fork) — it has native
 Qwen-Image-2.1 support. Restart ComfyUI after installing.
+
+---
+
+## The bundled canvas node (`song_canvas_bridge`)
+
+The canvas actions (`canvas_ping`, `show_workflow`, `show_template`,
+`list_workflows`, `save_workflow`) rely on a custom node bundled with this
+tool. The install hook copies it into `<ComfyUI>/custom_nodes/song_canvas_bridge/`
+at tool-install time; if ComfyUI is set up later, the tool's launcher copies it
+on the next start. Either way, **restart ComfyUI** once so it loads the node,
+then check with `canvas_ping()` (`last_state.hello == "song_canvas_ready"` and
+`listeners > 0` with a ComfyUI browser tab open).
+
+If the copy was skipped — e.g. ComfyUI was cloned to a non-default location — set
+`COMFYUI_DIR` to the checkout and restart the tool, or copy the tool's
+`song_canvas_bridge/` folder into `<ComfyUI>/custom_nodes/` by hand.
 
 ---
 
@@ -292,7 +309,10 @@ everything at once. The happy path:
    `hf download` commands from the catalog. Tell them the total size up front so
    they're not surprised by a multi-GB download.
 5. **Restart ComfyUI**, then re-run `check_server()` and the relevant
-   `list_*` action to confirm the model is now discoverable.
+   `list_*` action to confirm the model is now discoverable. If the user wants
+   to see/push graphs on the canvas, also run `canvas_ping()` to confirm the
+   bundled `song_canvas_bridge` node loaded (re-run this tool's launcher first
+   if it was installed before ComfyUI existed).
 6. **Run the generation.**
 
 Keep it conversational: give one step, wait for the user to confirm it worked,
@@ -311,6 +331,8 @@ After install, confirm with these actions (all return plain dicts):
 - `list_vaes()` → `[...]` — Qwen VAE present.
 - `list_checkpoints()` → `[...]` — classic SD checkpoints.
 - `list_models(folder="detection")` → `[...]` — SAM 3D Body detection model.
+- `canvas_ping()` → `{ok: true, bridge: "song_canvas_bridge", listeners, last_state}`
+  — canvas bridge node loaded (needs a ComfyUI browser tab for `listeners > 0`).
 
 If a model is missing, the corresponding `generate_*` action returns an error
 with an `available` list (or a "no models found" hint) — use that to tell the

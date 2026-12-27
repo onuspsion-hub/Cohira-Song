@@ -38,6 +38,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 COMFYUI_HOST = os.environ.get("COMFYUI_HOST", "127.0.0.1")
 COMFYUI_PORT = int(os.environ.get("COMFYUI_PORT", "8188"))
 BRIDGE_PORT = int(os.environ.get("Cohira_BRIDGE_PORT", "7335"))
+CANVAS_NODE_NAME = "song_canvas_bridge"
+CANVAS_NODE_SOURCE = Path(__file__).resolve().parent / CANVAS_NODE_NAME
 
 COMFYUI_PATHS = [
     os.environ.get("COMFYUI_DIR"),
@@ -69,6 +71,40 @@ def find_venv_python(comfyui_dir):
         if found:
             return found
     return "python3"
+
+
+def ensure_canvas_bridge(comfyui_dir):
+    """Install the bundled song_canvas_bridge custom node if it is missing.
+
+    The install hook already copies it when ComfyUI exists at tool-install
+    time. ComfyUI is usually set up later, so this is the launch-time fallback:
+    copy the node into `<ComfyUI>/custom_nodes/` before ComfyUI is started, so
+    it is loaded on this launch. Best-effort — never blocks the bridge.
+    """
+    if not comfyui_dir or not CANVAS_NODE_SOURCE.is_dir():
+        return False
+    destination = Path(comfyui_dir) / "custom_nodes" / CANVAS_NODE_NAME
+    try:
+        source_files = [
+            p for p in CANVAS_NODE_SOURCE.rglob("*")
+            if p.is_file() and "__pycache__" not in p.parts
+        ]
+        if destination.is_dir() and all(
+            (destination / rel.relative_to(CANVAS_NODE_SOURCE)).exists() and
+            (destination / rel.relative_to(CANVAS_NODE_SOURCE)).read_bytes() == rel.read_bytes()
+            for rel in source_files
+        ):
+            return False
+        destination.mkdir(parents=True, exist_ok=True)
+        for rel in source_files:
+            target = destination / rel.relative_to(CANVAS_NODE_SOURCE)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(rel, target)
+        print(f"[ComfyUI Bridge] Installed {CANVAS_NODE_NAME} into {destination}")
+        return True
+    except OSError as exc:
+        print(f"[ComfyUI Bridge] WARNING: could not install {CANVAS_NODE_NAME}: {exc}")
+        return False
 
 
 def health_check(host, port, timeout=2.0):
@@ -113,12 +149,14 @@ def main():
 
     if health_check(COMFYUI_HOST, COMFYUI_PORT):
         print(f"[ComfyUI Bridge] Found ComfyUI already running at http://{COMFYUI_HOST}:{COMFYUI_PORT}")
+        ensure_canvas_bridge(find_comfyui())
     else:
         comfyui_dir = find_comfyui()
         if comfyui_dir:
             python = find_venv_python(comfyui_dir)
             print(f"[ComfyUI Bridge] Using ComfyUI checkout: {comfyui_dir}")
             print(f"[ComfyUI Bridge] Using Python: {python}")
+            ensure_canvas_bridge(comfyui_dir)
             cmd = [python, "main.py", "--port", str(COMFYUI_PORT), "--listen", COMFYUI_HOST]
             print(f"[ComfyUI Bridge] Starting: {' '.join(cmd)}")
             proc = subprocess.Popen(cmd, cwd=comfyui_dir, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

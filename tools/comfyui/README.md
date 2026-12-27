@@ -36,12 +36,14 @@ Place at least one checkpoint in `~/ComfyUI/models/checkpoints/`.
 
 ## Files
 
-- `app.py` — launcher: finds/starts/connects to ComfyUI, then starts the JSON-RPC server.
+- `app.py` — launcher: finds/starts/connects to ComfyUI, then starts the JSON-RPC server. Also copies the canvas bridge node into ComfyUI on launch if missing.
 - `comfyui_client.py` — stdlib-only HTTP client over ComfyUI's REST API.
 - `workflow_templates.py` — builds txt2img/img2img API-format node graphs.
 - `comfyui_methods.py` — the unified `execute(action, params)` action table.
 - `comfyui_http_server.py` — the JSON-RPC 2.0 HTTP + WebSocket server SONG talks to.
-- `bridge_context.json` — the tool manifest: `systemPrompt` (model instructions), `methods`, and `install_notes`.
+- `install_hook.py` — install/update hook: copies `song_canvas_bridge/` into `<ComfyUI>/custom_nodes/`.
+- `song_canvas_bridge/` — bundled ComfyUI custom node (`__init__.py` routes + `web/song_canvas.js` frontend extension) enabling the canvas actions (`canvas_ping`, `show_workflow`, `show_template`, `list_workflows`, `save_workflow`).
+- `bridge_context.json` — the tool manifest: `systemPrompt` (model instructions), `methods`, `install_notes`, and `installHook`.
 - `tooldocs/comfyui_reference.md` — full action reference, auto-loaded into CodeView.
 - `tooldocs/comfyui_install.md` — install guide + Hugging Face model catalog, auto-loaded into CodeView. This is what the model reads to walk the user through a painless install.
 

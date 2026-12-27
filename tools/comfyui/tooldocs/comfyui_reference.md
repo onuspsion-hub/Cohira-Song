@@ -313,10 +313,12 @@ serves `web/song_canvas.js` — a frontend extension that listens for a
 `song_canvas_show` server push and renders the graph with `app.loadApiJson()`
 (API format) or `app.loadGraphData()` (UI format).
 
-**Setup:** the custom node needs a ComfyUI restart once after install, and a
-browser tab must have loaded the extension (`canvas_ping` →
-`last_state.hello == "song_canvas_ready"`). `listeners: 0` means no ComfyUI UI
-is open at all.
+**Setup:** the node is bundled with this tool (`song_canvas_bridge/`) and is
+copied into `<ComfyUI>/custom_nodes/` by the install hook, or by the launcher
+on the next start if ComfyUI was set up later. It needs a ComfyUI restart once
+after install, and a browser tab must have loaded the extension (`canvas_ping`
+→ `last_state.hello == "song_canvas_ready"`). `listeners: 0` means no ComfyUI
+UI is open at all.
 
 ### `canvas_ping()`
 Check the bridge is installed and a tab is listening. Returns
