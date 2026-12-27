@@ -50,3 +50,6 @@ __pycache__/
 packages/song/bundled-tools/python/
 
 packages/song/storage/
+
+# Tool planning docs (not committed)
+tools/openshot/openshot_plan.md

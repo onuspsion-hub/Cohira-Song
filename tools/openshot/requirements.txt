@@ -1,0 +1,6 @@
+# OpenShot SONG Tool — Python Dependencies
+#
+# This tool drives OpenShot / libopenshot using the system-installed `openshot`
+# Python bindings (from the OpenShot application package). No third-party pip
+# packages are required: everything else uses the Python standard library.
+# ffprobe (part of ffmpeg) is used for media probing when available.
