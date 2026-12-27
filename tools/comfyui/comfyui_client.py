@@ -162,6 +162,50 @@ class ComfyUIClient:
             "It may still be queued behind other work — check get_queue()."
         )
 
+    # ── canvas bridge (song_canvas_bridge custom node) ───────────────────
+
+    def canvas_ping(self):
+        """Is the canvas-bridge custom node installed and is a tab listening?"""
+        return self._get_json("/song_canvas/ping")
+
+    def canvas_show(self, graph, kind="api", title="song_graph"):
+        """Push a graph to the live ComfyUI canvas.
+
+        `kind` is "api" (API-format export) or "ui" (frontend workflow export).
+        Returns {"ok": True, "pushed": True, "listeners": N}.
+        """
+        return self._post_json(
+            "/song_canvas/show", {"graph": graph, "kind": kind, "title": title}
+        )
+
+    def templates_index(self):
+        """List the bundled workflow templates (names are usable with templates_get)."""
+        return self._get_json("/templates/index.json")
+
+    def template_json(self, name):
+        """Fetch one bundled template as JSON. `name` is the file stem."""
+        if not name.endswith(".json"):
+            name = name + ".json"
+        return self._get_json(f"/templates/{urllib.parse.quote(name)}")
+
+    def userdata_list(self, directory="workflows", recurse=True):
+        """List files under a userdata directory (e.g. saved workflows)."""
+        qs = urllib.parse.urlencode(
+            {"dir": directory, "recurse": "true" if recurse else "false", "split": "false"}
+        )
+        return self._get_json(f"/userdata?{qs}")
+
+    def userdata_save(self, rel_path, content_bytes, overwrite=True):
+        """Write a file into ComfyUI's userdata directory (e.g. workflows/foo.json)."""
+        qs = urllib.parse.urlencode({"overwrite": "true" if overwrite else "false"})
+        quoted = urllib.parse.quote(rel_path, safe="")
+        return self._request(
+            "POST",
+            f"/userdata/{quoted}?{qs}",
+            data=content_bytes,
+            headers={"Content-Type": "application/json"},
+        )
+
     # ── images ───────────────────────────────────────────────────────────
 
     def view_image_bytes(self, filename, subfolder="", image_type="output"):

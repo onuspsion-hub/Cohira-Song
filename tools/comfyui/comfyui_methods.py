@@ -1267,6 +1267,198 @@ def reset_jobs():
     }
 
 
+# ── canvas: push a graph into the live ComfyUI UI ─────────────────────────
+# The canvas is client-side, so the bridge cannot touch it over plain REST.
+# These actions POST to the `song_canvas_bridge` custom node, which uses
+# PromptServer.send_sync() to broadcast to every connected browser tab; the
+# bundled extension (web/song_canvas.js) then calls app.loadApiJson() /
+# app.loadGraphData() to render the graph. See the docstring of that node.
+
+def canvas_ping():
+    """Check that the canvas bridge is installed and that a browser tab is
+    listening. Returns {"ok", "bridge", "version", "listeners", "last_state"}.
+
+    `listeners` is the number of connected websocket clients (0 means no
+    ComfyUI UI is open). `last_state` is what the browser last reported:
+    {nodes, title, at, error, loaded_at, hello}. A push is only confirmed when
+    last_state.nodes > 0 and last_state.error is None — `pushed: true` from
+    show_workflow only means the message was queued to the socket."""
+    try:
+        return _client.canvas_ping()
+    except ComfyUIError as e:
+        return _err(
+            str(e),
+            hint=(
+                "The canvas bridge custom node may not be installed. It lives at "
+                "<ComfyUI>/custom_nodes/song_canvas_bridge/ and needs a ComfyUI restart."
+            ),
+        )
+
+
+def show_workflow(prompt_id=None, job_id=None, graph=None, kind="api", title=None):
+    """Render a workflow graph on the live ComfyUI canvas.
+
+    Pass exactly one of:
+      prompt_id — a ComfyUI prompt id (from submit_workflow / a job result);
+                  the API-format graph is read back from /history.
+      job_id    — a SONG async job id (from generate_*); its result's prompt_id
+                  is used.
+      graph     — a graph dict you supply directly ("api" or "ui" format).
+
+    `kind` is "api" for API-format graphs (auto-arranged by loadApiJson) or
+    "ui" for frontend workflow exports (exact node positions preserved).
+    """
+    if prompt_id is None and job_id is not None:
+        with _jobs_lock:
+            job = _jobs.get(job_id)
+        if job is None:
+            return _err(f"Unknown job_id '{job_id}'.", hint="Call list_jobs to see active jobs.")
+        result = job.get("result") or {}
+        prompt_id = result.get("prompt_id")
+        if not prompt_id:
+            return _err(
+                f"Job '{job_id}' has no prompt_id yet (status: {job['status']}).",
+                hint="Wait for the job to finish, or pass prompt_id directly.",
+            )
+
+    if graph is None:
+        if not prompt_id:
+            return _err("Provide one of: prompt_id, job_id, or graph.")
+        try:
+            entry = _client.history(prompt_id).get(prompt_id)
+        except ComfyUIError as e:
+            return _err(str(e))
+        if entry is None:
+            return _err(
+                f"No history entry for prompt '{prompt_id}'.",
+                hint="Use get_history() to list completed prompts, or pass a graph dict.",
+            )
+        # /history stores the submitted prompt under prompt[2] in ComfyUI.
+        raw_prompt = entry.get("prompt")
+        if isinstance(raw_prompt, list) and len(raw_prompt) > 2:
+            graph = raw_prompt[2]
+        elif isinstance(raw_prompt, dict):
+            graph = raw_prompt
+        if not isinstance(graph, dict):
+            return _err(f"Could not read a graph out of the history entry for '{prompt_id}'.")
+        kind = "api"
+        title = title or f"prompt {str(prompt_id)[:8]}"
+
+    try:
+        return _client.canvas_show(graph, kind=kind, title=title or "song_graph")
+    except ComfyUIError as e:
+        return _err(
+            str(e),
+            hint=(
+                "Is the song_canvas_bridge custom node installed (custom_nodes/song_canvas_bridge) "
+                "and is a ComfyUI browser tab open? Call canvas_ping() to check."
+            ),
+        )
+
+
+def list_templates(query=None, limit=25):
+    """List bundled ComfyUI workflow templates (name/title/description/tags).
+
+    Use the returned `name` with show_template() or template_json().
+    """
+    try:
+        index = _client.templates_index()
+    except ComfyUIError as e:
+        return _err(str(e), hint="ComfyUI may be running without the bundled templates package.")
+
+    rows = []
+    q = (query or "").lower().strip()
+
+    def _walk(node, category=None):
+        if isinstance(node, list):
+            for item in node:
+                _walk(item, category)
+            return
+        if not isinstance(node, dict):
+            return
+        if isinstance(node.get("templates"), list):
+            _walk(node["templates"], node.get("category") or node.get("title") or category)
+            return
+        name = node.get("name")
+        if not name:
+            return
+        hay = " ".join(
+            str(x) for x in [name, node.get("title"), node.get("description"),
+                             " ".join(node.get("tags") or [])]
+        ).lower()
+        if q and q not in hay:
+            return
+        rows.append(
+            {
+                "name": name,
+                "title": node.get("title"),
+                "category": category,
+                "tags": node.get("tags"),
+                "description": (node.get("description") or "")[:200],
+            }
+        )
+
+    _walk(index)
+    return {"total": len(rows), "shown": min(len(rows), int(limit)), "templates": rows[: int(limit)]}
+
+
+def show_template(name, as_ui=True):
+    """Render a bundled workflow template on the live ComfyUI canvas.
+
+    `name` is a template name from list_templates() (e.g.
+    "image_qwen_image_2_1_image_edit"). Templates are frontend-format, so
+    they render with exact node positions (kind="ui").
+    """
+    try:
+        graph = _client.template_json(name)
+    except ComfyUIError as e:
+        return _err(
+            str(e),
+            hint="Call list_templates() for valid names.",
+        )
+    try:
+        return _client.canvas_show(graph, kind="ui" if as_ui else "api", title=name)
+    except ComfyUIError as e:
+        return _err(str(e), hint="Call canvas_ping() to check the canvas bridge.")
+
+
+def list_workflows():
+    """List workflow JSON files saved in ComfyUI's userdata/workflows folder
+    (these are what the Workflows sidebar shows)."""
+    try:
+        return _client.userdata_list("workflows")
+    except ComfyUIError as e:
+        return _err(str(e))
+
+
+def save_workflow(name, graph):
+    """Save a graph as a workflow file in ComfyUI's userdata/workflows folder so
+    it shows up in the Workflows sidebar. `name` should end in .json.
+
+    `graph` must be frontend-format (a UI export: {"nodes": [...], "links": [...]})
+    — that is what the sidebar loads. An API-format graph would be saved but
+    would not open as a workflow.
+    """
+    if not name.endswith(".json"):
+        name = name + ".json"
+    if not isinstance(graph, dict) or "nodes" not in graph:
+        return _err(
+            "save_workflow expects a frontend-format graph (with a 'nodes' list).",
+            hint=(
+                "An API-format graph (node-id -> class_type) is not a workflow file. "
+                "Use show_workflow() to render an API graph, or pass a UI export here."
+            ),
+        )
+    try:
+        import json as _json
+
+        payload = _json.dumps(graph).encode("utf-8")
+        status, raw = _client.userdata_save(f"workflows/{name}", payload)
+        return {"saved": f"workflows/{name}", "status": status}
+    except ComfyUIError as e:
+        return _err(str(e))
+
+
 # ── dispatch table ────────────────────────────────────────────────────────
 
 ACTIONS = {
@@ -1305,6 +1497,12 @@ ACTIONS = {
     "list_jobs": list_jobs,
     "cancel_job": cancel_job,
     "reset_jobs": reset_jobs,
+    "canvas_ping": canvas_ping,
+    "show_workflow": show_workflow,
+    "list_templates": list_templates,
+    "show_template": show_template,
+    "list_workflows": list_workflows,
+    "save_workflow": save_workflow,
 }
 
 

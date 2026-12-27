@@ -14,9 +14,10 @@ absolute path appropriate for the OS — do not write to `/tmp`, which does not 
 5. [Actions: Generation](#actions-generation)
 6. [Actions: Power User / Raw Workflows](#actions-power-user--raw-workflows)
 7. [Actions: Queue & History](#actions-queue--history)
-8. [Example: Custom Raw Workflow](#example-custom-raw-workflow)
-9. [Guidelines](#guidelines)
-10. [Troubleshooting](#troubleshooting)
+8. [Actions: Canvas](#actions-canvas-show-a-graph-in-the-live-comfyui-ui)
+9. [Example: Custom Raw Workflow](#example-custom-raw-workflow)
+10. [Guidelines](#guidelines)
+11. [Troubleshooting](#troubleshooting)
 
 > **Installing ComfyUI or downloading models?** See the companion doc
 > `comfyui_install.md` (also auto-loaded into CodeView) — it has the full install
@@ -302,6 +303,63 @@ Fetch one specific image by name (e.g. one referenced in a history entry).
 ### `upload_image(image_path, subfolder="", image_type="input")`
 Upload a local file so a `LoadImage` node can reference it. Returns
 `{"name", "subfolder", "type"}` — pass `"name"` as the LoadImage node's `image` input.
+
+## Actions: Canvas (show a graph in the live ComfyUI UI)
+
+The canvas is client-side litegraph, so these actions go through a small custom
+node shipped with this tool: `<ComfyUI>/custom_nodes/song_canvas_bridge/`. It
+registers `/song_canvas/ping`, `/song_canvas/show` and `/song_canvas/state`, and
+serves `web/song_canvas.js` — a frontend extension that listens for a
+`song_canvas_show` server push and renders the graph with `app.loadApiJson()`
+(API format) or `app.loadGraphData()` (UI format).
+
+**Setup:** the custom node needs a ComfyUI restart once after install, and a
+browser tab must have loaded the extension (`canvas_ping` →
+`last_state.hello == "song_canvas_ready"`). `listeners: 0` means no ComfyUI UI
+is open at all.
+
+### `canvas_ping()`
+Check the bridge is installed and a tab is listening. Returns
+`{ok, bridge, version, listeners, last_state}`. `last_state` is what the browser
+last reported: `{nodes, title, at, error, loaded_at, hello}`.
+
+**`pushed: true` from `show` does NOT mean it rendered** — it only means the
+message was queued to the socket. Confirm with
+`canvas_ping()` → `last_state.nodes > 0 and last_state.error is None`.
+
+### `show_workflow(prompt_id=None, job_id=None, graph=None, kind="api", title=None)`
+Render a graph on the canvas. Pass exactly one of:
+- `prompt_id` — a ComfyUI prompt id; the API-format graph is read back from `/history`
+- `job_id` — a SONG async job id (from a `generate_*` call); its `prompt_id` is used
+- `graph` — a graph dict supplied directly
+
+`kind="api"` auto-arranges nodes (`loadApiJson`); `kind="ui"` restores exact
+positions (`loadGraphData`).
+
+```
+comfyui.execute("show_workflow", {"job_id": "dfa3a6e8-..."})
+```
+
+**Gotcha:** ComfyUI's `/history` is in-memory — a ComfyUI restart wipes it.
+Output PNGs carry their API-format graph in the `prompt` tEXt chunk, so you can
+recover a graph from the image file and pass it as `graph=`.
+
+### `list_templates(query=None, limit=25)`
+List the bundled workflow templates (`name`, `title`, `category`, `tags`,
+`description`). Use a `name` with `show_template`.
+
+### `show_template(name, as_ui=True)`
+Render a bundled template on the canvas. Templates are frontend-format, so they
+keep their authored node positions. E.g. `image_qwen_image_2_1_image_edit`.
+
+### `list_workflows()` / `save_workflow(name, graph)`
+List / save workflow JSON files in ComfyUI's `userdata/workflows/` folder —
+what the Workflows sidebar shows. `save_workflow` writes
+`userdata/workflows/<name>.json`; refresh the sidebar to see it.
+
+`graph` must be **frontend-format** (a UI export with a `nodes` list) — that is
+what the sidebar loads. An API-format graph is rejected with a hint rather than
+saved as a file that would not open.
 
 ## Actions: Queue & History
 
