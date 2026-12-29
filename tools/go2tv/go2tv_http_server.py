@@ -14,14 +14,20 @@ Each request body is a single JSON-RPC object:
 """
 
 import json
+import mimetypes
 import threading
 import traceback
+from pathlib import Path
 from typing import Any, Callable, Dict, Optional
 
 try:
     from http.server import BaseHTTPRequestHandler, HTTPServer
 except ImportError:
     from BaseHTTPServer import BaseHTTPRequestHandler, HTTPServer
+
+
+# Static UI assets (index.html / app.js / styles.css), served on GET /.
+WEB_DIR = Path(__file__).resolve().parent / "web"
 
 
 class JSONRPCError(Exception):
@@ -154,6 +160,57 @@ class Go2TVHTTPJSONRPCServer:
                 self.send_header("Access-Control-Allow-Methods", "POST, OPTIONS")
                 self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
                 self.end_headers()
+
+            def _serve_static(self, head_only: bool = False):
+                """Serve the bundled web UI. Returns True if a response was sent."""
+                rel = self.path.split("?", 1)[0].split("#", 1)[0].lstrip("/")
+                if rel in ("", "/"):
+                    rel = "index.html"
+                target = (WEB_DIR / rel).resolve()
+                try:
+                    target.relative_to(WEB_DIR.resolve())
+                except ValueError:
+                    target = None  # path traversal attempt
+
+                if target is None or not target.is_file():
+                    body = b"Not Found"
+                    self.send_response(404)
+                    self.send_header("Content-Type", "text/plain")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    if not head_only:
+                        self.wfile.write(body)
+                    return True
+
+                body = target.read_bytes()
+                ctype, _ = mimetypes.guess_type(str(target))
+                self.send_response(200)
+                self.send_header("Content-Type", ctype or "application/octet-stream")
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                if not head_only:
+                    self.wfile.write(body)
+                return True
+
+            def do_GET(self):
+                try:
+                    self._serve_static(head_only=False)
+                except Exception as e:
+                    body = f"Error: {e}".encode("utf-8")
+                    self.send_response(500)
+                    self.send_header("Content-Type", "text/plain")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+
+            def do_HEAD(self):
+                # SONG probes uiUrl with HEAD to detect readiness.
+                try:
+                    self._serve_static(head_only=True)
+                except Exception:
+                    self.send_response(500)
+                    self.end_headers()
 
             def do_POST(self):
                 try:

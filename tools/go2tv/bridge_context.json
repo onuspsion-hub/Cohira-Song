@@ -8,8 +8,9 @@
   "type": "bridge",
   "port": 7336,
   "endpointId": "go2tv",
-  "windowType": "none",
-  "dockedByDefault": false,
+  "windowType": "webview",
+  "dockedByDefault": true,
+  "uiUrl": "http://127.0.0.1:7336/",
   "capabilities": [
     "device_discovery",
     "url_casting",

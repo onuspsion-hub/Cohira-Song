@@ -19,6 +19,7 @@ subprocess that we track so it can be stopped on demand.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
@@ -44,6 +45,8 @@ def _find_go2tv() -> Optional[str]:
     # Common install locations (POSIX paths only exist on non-Windows).
     if sys.platform != "win32":
         candidates = [
+            # Flatpak install (app.go2tv.go2tv) — newest, preferred.
+            "/var/lib/flatpak/exports/bin/app.go2tv.go2tv",
             "/usr/local/bin/go2tv",
             "/usr/bin/go2tv",
             "/snap/bin/go2tv",
@@ -77,6 +80,7 @@ def _run_go2tv(args: List[str], timeout: float = 30.0) -> Dict[str, Any]:
     try:
         proc = subprocess.run(
             [binary] + args,
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
             timeout=timeout,
@@ -126,8 +130,46 @@ def _parse_device_list(stdout: str) -> List[Dict[str, str]]:
 # ACTIONS
 # ═══════════════════════════════════════════════════════════════════════════
 
+def _parse_device_json(stdout: str) -> Optional[List[Dict[str, str]]]:
+    """Parse `go2tv -l -json` output (v3.0.0+). Returns None if not JSON."""
+    text = stdout.strip()
+    if not text.startswith("["):
+        return None
+    try:
+        raw = json.loads(text)
+    except ValueError:
+        return None
+    devices: List[Dict[str, str]] = []
+    for d in raw:
+        if not isinstance(d, dict):
+            continue
+        url = d.get("url") or ""
+        if not url:
+            continue
+        devices.append({
+            "name": d.get("name", ""),
+            "url": url,
+            "type": d.get("type", ""),
+            "audio_only": bool(d.get("audio_only", False)),
+        })
+    return devices
+
+
 def list_devices() -> Dict[str, Any]:
     """Discover Smart TVs and Chromecast devices on the network."""
+    # `-json` is machine-readable and avoids the interactive TTY picker that
+    # go2tv otherwise wants for `-l`. Older builds (2.x) don't have the flag,
+    # so fall back to plain `-l` and scrape the bulleted output.
+    res = _run_go2tv(["-l", "-json"], timeout=30.0)
+    if res["success"]:
+        devices = _parse_device_json(res["result"]["stdout"])
+        if devices is not None:
+            return {
+                "success": True,
+                "result": {"devices": devices, "count": len(devices)},
+                "error": None,
+            }
+
     res = _run_go2tv(["-l"], timeout=30.0)
     if not res["success"]:
         return res
@@ -177,6 +219,7 @@ def play_url(url: str, target: Optional[str] = None, transcode: bool = False) ->
     try:
         proc = subprocess.Popen(
             [binary] + args,
+            stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
