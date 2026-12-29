@@ -25,20 +25,39 @@ from pathlib import Path
 DEFAULT_PORT = int(os.environ.get("Cohira_BRIDGE_PORT", "7333"))
 
 
+def _install_roots():
+    """Yield the Spyder 6 installer root directories, most likely first.
+
+    The conda-constructor installer does NOT use the same location on every
+    platform: on Linux and macOS it installs under ``~/.local/spyder-6``, but
+    the Windows installer puts it under ``%LOCALAPPDATA%\\spyder-6``. Looking
+    only at the POSIX path is why Windows installs were never found.
+    """
+    home = Path.home()
+    yield home / ".local" / "spyder-6"
+
+    if sys.platform == "win32":
+        local_app_data = os.environ.get("LOCALAPPDATA")
+        if local_app_data:
+            yield Path(local_app_data) / "spyder-6"
+    else:
+        yield home / "Library" / "spyder-6"
+
+
 def _candidates():
     """Yield candidate Spyder executable paths in priority order."""
     override = os.environ.get("SONG_SPYDER_PATH")
     if override:
         yield override
 
-    home = Path.home()
-    base = home / ".local" / "spyder-6" / "envs" / "spyder-runtime"
+    for root in _install_roots():
+        base = root / "envs" / "spyder-runtime"
 
-    if sys.platform == "win32":
-        yield str(base / "Scripts" / "spyder.exe")
-        yield str(base / "Scripts" / "spyder-script.py")
-    else:
-        yield str(base / "bin" / "spyder")
+        if sys.platform == "win32":
+            yield str(base / "Scripts" / "spyder.exe")
+            yield str(base / "Scripts" / "spyder-script.py")
+        else:
+            yield str(base / "bin" / "spyder")
 
     # conda on PATH
     conda = shutil.which("conda")
@@ -83,8 +102,13 @@ def _spyder_env_site_packages(spyder_exe):
         return None
     if not p.is_absolute():
         return None
-    # <env>/bin/spyder  ->  <env>/lib/pythonX.Y/site-packages
+    # POSIX:     <env>/bin/spyder      -> <env>/lib/pythonX.Y/site-packages
+    # Windows:   <env>\Scripts\spyder.exe -> <env>\Lib\site-packages
     env_root = p.parent.parent
+    if sys.platform == "win32":
+        site_packages = env_root / "Lib" / "site-packages"
+        return site_packages.resolve() if site_packages.is_dir() else None
+
     # Resolve symlinks and dedupe: a conda env can carry a `python3.1 -> python3.12`
     # style alias, so the same site-packages shows up under two names and a plain
     # sorted() would pick the alias. Prefer the real, non-symlinked path.
@@ -127,7 +151,8 @@ def main():
     if not spyder:
         print("[Spyder Launcher] ERROR: Could not find Spyder executable.")
         print("[Spyder Launcher] Set SONG_SPYDER_PATH, or install Spyder 6 via the")
-        print("[Spyder Launcher] conda-constructor installer (default ~/.local/spyder-6).")
+        print("[Spyder Launcher] conda-constructor installer (default ~/.local/spyder-6,")
+        print("[Spyder Launcher] or %LOCALAPPDATA%\\spyder-6 on Windows).")
         sys.exit(1)
 
     print(f"[Spyder Launcher] Using Spyder: {spyder}")
@@ -140,14 +165,44 @@ def main():
     # Make the Spyder env's own site-packages win over the user site-packages,
     # otherwise PyQt5 can resolve to the user-site copy with a different Qt and
     # Spyder dies at startup with "Cannot mix incompatible Qt library".
+    #
+    # NOT via PYTHONPATH. Spyder's spyder/app/start.py deliberately strips every
+    # PYTHONPATH entry out of sys.path before importing anything else:
+    #
+    #     if os.environ.get('PYTHONPATH'):
+    #         for path in os.environ['PYTHONPATH'].split(os.pathsep):
+    #             sys.path.remove(path.rstrip(os.sep))
+    #
+    # Putting the env's own site-packages on PYTHONPATH therefore gets it REMOVED
+    # from sys.path, which takes the env's own packages with it: Spyder then dies
+    # on the first third-party import with
+    #
+    #     ModuleNotFoundError: No module named 'zmq'
+    #
+    # and exits 0, so the launcher looks like it started and stopped cleanly.
+    #
+    # The install hook writes a .pth file inside the env to do this ordering
+    # instead (see install_plugin.py:_write_site_hook) — that runs at site
+    # initialization, after start.py's cleanup, so it survives. Here we only
+    # need to make sure a stale PYTHONPATH entry from an older install does not
+    # sabotage the child process.
     sp = _spyder_env_site_packages(spyder)
     if sp is not None:
         existing = env.get("PYTHONPATH", "")
         parts = [p for p in existing.split(os.pathsep) if p]
-        if str(sp) not in parts:
-            parts.insert(0, str(sp))
-            env["PYTHONPATH"] = os.pathsep.join(parts)
-            print(f"[Spyder Launcher] PYTHONPATH prepended with: {sp}")
+        kept = [p for p in parts if Path(p).resolve() != Path(sp).resolve()]
+        if len(kept) != len(parts):
+            print(f"[Spyder Launcher] Dropping Spyder env site-packages from "
+                  f"PYTHONPATH (Spyder strips PYTHONPATH entries from sys.path): {sp}")
+        if kept:
+            env["PYTHONPATH"] = os.pathsep.join(kept)
+        else:
+            env.pop("PYTHONPATH", None)
+
+        if not (Path(sp) / "zz_song_env_first.pth").exists():
+            print("[Spyder Launcher] NOTE: zz_song_env_first.pth is missing from "
+                  "the Spyder env; the Qt ordering hook was never installed. "
+                  "Reinstall the Spyder tool so its install hook can run.")
 
     # Build the command. If the candidate is a compound command (conda run ...),
     # split it; otherwise it's a single executable path.

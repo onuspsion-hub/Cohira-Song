@@ -20,19 +20,38 @@ import sys
 from pathlib import Path
 
 
+def _install_roots():
+    """Yield the Spyder 6 installer root directories, most likely first.
+
+    The conda-constructor installer does NOT use the same location on every
+    platform: on Linux and macOS it installs under ``~/.local/spyder-6``, but
+    the Windows installer puts it under ``%LOCALAPPDATA%\\spyder-6``. Looking
+    only at the POSIX path is why Windows installs were never found.
+    """
+    home = Path.home()
+    yield home / ".local" / "spyder-6"
+
+    if sys.platform == "win32":
+        local_app_data = os.environ.get("LOCALAPPDATA")
+        if local_app_data:
+            yield Path(local_app_data) / "spyder-6"
+    else:
+        yield home / "Library" / "spyder-6"
+
+
 def _candidate_pythons():
     """Yield candidate Spyder Python interpreter paths in priority order."""
     override = os.environ.get("SONG_SPYDER_PYTHON")
     if override:
         yield override
 
-    home = Path.home()
-    base = home / ".local" / "spyder-6" / "envs" / "spyder-runtime"
+    for root in _install_roots():
+        base = root / "envs" / "spyder-runtime"
 
-    if sys.platform == "win32":
-        yield str(base / "python.exe")
-    else:
-        yield str(base / "bin" / "python")
+        if sys.platform == "win32":
+            yield str(base / "python.exe")
+        else:
+            yield str(base / "bin" / "python")
 
     conda = shutil.which("conda")
     if conda:
@@ -99,7 +118,8 @@ def main():
         print(
             "ERROR: Could not locate the Spyder runtime Python. "
             "Set SONG_SPYDER_PYTHON, or install Spyder 6 via the "
-            "conda-constructor installer (default ~/.local/spyder-6).",
+            "conda-constructor installer (default ~/.local/spyder-6, or "
+            "%LOCALAPPDATA%\\spyder-6 on Windows).",
             file=sys.stderr,
         )
         sys.exit(1)
