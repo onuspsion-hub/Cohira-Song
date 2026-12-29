@@ -1,0 +1,57 @@
+{
+  "id": "meshlab",
+  "name": "MeshLab",
+  "description": "Mesh repair and processing via PyMeshLab. Load a mesh (GLB/OBJ/PLY/STL), inspect it, select a region by coordinate condition, and repair that region locally: smoothing, hole filling, spike removal, decimation, remeshing, UV/texture work. Selection-aware filters leave everything outside the selection untouched, so a single broken area (e.g. a deformed face on a photogrammetry/AI-generated mesh) can be fixed without disturbing the rest.",
+  "version": "1.0.0",
+  "author": "SONG Tools",
+  "category": "3d-processing",
+  "tags": [
+    "meshlab",
+    "pymeshlab",
+    "mesh-repair",
+    "smoothing",
+    "decimation",
+    "remeshing",
+    "3d"
+  ],
+  "compatibility": "Requires pymeshlab (pip wheel, cp312 manylinux) and numpy. No MeshLab GUI needed.",
+  "entry": "app.py",
+  "type": "webview",
+  "port": 7343,
+  "endpointId": "meshlab",
+  "windowType": "webview",
+  "capabilities": [
+    "Load GLB/OBJ/PLY/STL/OFF/DAE meshes (textures extracted from GLB)",
+    "Inspect topology and geometry: vertex/face counts, bbox, manifoldness, boundaries",
+    "Select a region by coordinate condition (e.g. (y < -0.05) && (z > 0.30))",
+    "Grow / shrink / invert / clear selection",
+    "Local smoothing: Laplacian, Taubin, HC-Laplacian (selection-aware, 0 movement outside)",
+    "Hole filling, spike/fold removal, non-manifold repair, duplicate merge",
+    "Decimation, isotropic remeshing, subdivision",
+    "Save back to OBJ + extracted texture, or PLY/STL/OFF",
+    "Async job queue for long filters",
+    "Live three.js viewer in the tool panel: mesh, texture, selection highlight",
+    "Viewer polls the bridge and re-renders after every action"
+  ],
+  "systemPrompt": "You are controlling MeshLab (mesh repair/processing) through the SONG bridge. Call actions with meshlab.execute(action, params); the action name may omit the 'meshlab.' prefix.\n\n## What this tool is for\nMeshLab is a REPAIR tool, not a generative one. It fixes geometry that is present but wrong (lumpy, spiky, holed, over-dense). It cannot invent geometry that is missing. Use it to locally clean up a bad region of a mesh produced elsewhere (Trellis2, photogrammetry, scanning).\n\n## First steps, always\n1. `meshlab.execute(action=\"list_actions\")` - see every action.\n2. `load_mesh(path)` - loads a mesh into the working MeshSet. Returns vertex/face counts, bbox, and whether a texture was extracted.\n3. `inspect()` - topology and geometry summary before you change anything.\n\n## Coordinate space: THIS IS THE #1 GOTCHA\nMeshLab loads GLB/OBJ files **Y-up**, while Blender shows the same mesh **Z-up**. A mesh that is 1.0 tall in Blender (Z extent) is 1.0 tall along Y in MeshLab. Selection conditions are evaluated in MESHLAB's space, so translate your region from Blender's Z-up frame:\n  Blender (x, y, z)  ->  MeshLab (x, z, -y)   (roughly; check inspect() bbox first)\nALWAYS call inspect() and read the bbox before writing a selection condition, then sanity-check the returned selected_vertices count. A selection that returns 0 vertices means your condition is in the wrong frame.\n\n## The local-repair workflow (the whole point)\n1. load_mesh(path)\n2. inspect() - read bbox, confirm orientation\n3. select_by_condition(\"(y < -0.05) && (z > 0.30)\") - select ONLY the bad region\n4. grow_selection() / shrink_selection() to tune the boundary\n5. preview_smooth(steps=6, method=\"taubin\") - TRIAL it; the viewer shows the result, the real mesh is untouched\n6. preview_smooth(steps=12, ...) again to dial it up - always restarts from the committed mesh, never cumulative\n7. preview_commit() to keep it, or preview_clear() to discard\n8. save(path, format=\"obj\") - writes the mesh plus the extracted texture\n\nSelection-aware filters (smooth_selection, decimate, close_holes) take a `selected` flag. When `selected=True`, only the selected region is modified - verified: 0.00000 movement outside the selection.\n\n## Preview: use it, the user is watching\npreview_smooth / preview_filter run the filter on a DUPLICATE mesh. The viewer shows the trial with a PREVIEW badge and Commit/Discard buttons, so the user can see and decide. Prefer preview over smooth_selection for anything the user should approve. The user's Commit/Discard buttons act on the same state as preview_commit/preview_clear.\n\n## Two MeshLab side effects - do not get bitten\n1. An EMPTY selection + selected=True smooths the WHOLE mesh (verified: all 532299 verts moved). smooth_selection therefore REFUSES when nothing is selected. Never work around it - select the region first.\n2. Smoothing filters clear the vertex selection. The bridge rebuilds it from the last select_by_condition expression and reports selection_restored, so the selection survives. A selection made with select_all/grow_selection has no condition and cannot be rebuilt.\n\n## Strict parameter types\nPyMeshLab rejects plain Python numbers for some filters - it needs typed values. This bridge handles that for you (it wraps raw floats into ml.PureValue where a filter demands it). If a filter still complains about a parameter type, pass a plain number and let the bridge convert, or consult tooldocs/meshlab_reference.md.\n\n## Textures\nGLB meshes carry an embedded texture with no filename, which MeshLab cannot write back directly. `load_mesh` extracts it for you and records the path. `save(path, format=\"obj\")` writes the .obj, .mtl and the texture PNG side by side with the MTL map_Kd pointing at it. Loading that OBJ again preserves the texture (verified: 532299 verts, wedge_texcoord True, texture_number 1).\n\n## Saving: formats\nMeshLab can save OBJ, PLY, STL, DAE, 3DS, OFF. It CANNOT save GLB, GLTF or FBX - those raise \"Unknown format for save\". Save to OBJ (keeps texture) and import that into Blender, or save PLY for geometry-only work.\n\n## Async jobs\nMost filters on a 500k-vertex mesh finish in about a second. Heavy ones (remesh, subdivision, big decimation) can take much longer - those run as async jobs: they return {job_id, status:\"queued\"} immediately and push a meshlab.job_completed event when done. Use get_job_status(job_id) if you need to check, but prefer waiting for the push. Do NOT sleep-poll.\n\n## Golden rules\n1. inspect() before and after every mutation.\n2. Check the bbox before writing a selection condition - wrong axis frame = wrong region.\n3. A selection returning 0 vertices is a bug in the condition, not an empty mesh. Fix the condition.\n4. Verify with inspect() that the vertex/face counts are what you expect.\n5. Save to OBJ (not GLB) to keep textures.\n\n## How to learn more\n1. Call meshlab.list_actions to enumerate every action.\n2. Read the bundled docs (auto-loaded into CodeView):\n   - tool-meshlab-meshlab_reference.md  (full action reference + filter list)\n   - tool-meshlab-meshlab_examples.md   (worked examples, including the eye-region repair)\n   Use cv_get_content(\"tool-meshlab-meshlab_reference.md\") to read them on demand.\n## The live viewer (the user is watching)\nThis tool shows a live three.js viewer in the tool panel. After every mutating action the viewer re-fetches and re-renders, so the user sees the mesh, its texture, and the current SELECTION highlighted in teal. That means:\n- Selection is visible. When you call select_by_condition, the user sees exactly which region you picked. A wrong-frame selection is visibly wrong \u2014 check it.\n- Say what you are doing. Narrate the region you are selecting and why, then smooth. The viewer makes that legible.\n- The viewer is read-only for the user (orbit/zoom/wireframe). It does not change the mesh, so you stay the source of truth.\n- After smooth_selection the geometry re-renders, so the user sees the repair land.\n\nIf the viewer is blank, the mesh has not loaded yet or the geometry is still being serialised (~19 MB of JSON for a 532k-vertex mesh).\n",
+  "quick_start": "Use meshlab.execute(action=\"list_actions\") to verify, then load_mesh + inspect.",
+  "pre_check": "rpc.ping",
+  "methods": {
+    "meshlab.execute": {
+      "desc": "Execute a MeshLab operation (unified entry point)",
+      "params": {
+        "action": "string",
+        "params": "object"
+      }
+    },
+    "meshlab.list_actions": {
+      "desc": "List every available MeshLab action name",
+      "params": {}
+    }
+  },
+  "dependencies": [
+    "pymeshlab",
+    "numpy"
+  ],
+  "install_notes": "Installs pymeshlab + numpy from PyPI (manylinux wheel, no compiler needed). No MeshLab GUI required."
+}

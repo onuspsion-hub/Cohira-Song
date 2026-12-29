@@ -423,6 +423,231 @@ class LiveAdapter:
         return {"success": True, "gui_connected": True}
 
 
+# ── native window control (SONG docking / panel embedding) ─────────────────
+#
+# SONG embeds a native-window tool by calling these JSON-RPC methods on the
+# tool's own endpoint (see packages/song/src/main/nativeEmbedding.js):
+#
+#     window.embed            -> frameless + always-on-top + exact bounds
+#     window.set_position     -> move/resize only
+#     window.set_decorations  -> title bar on/off
+#     window.set_always_on_top
+#     window.release          -> undo the embed
+#
+# Without them SONG's embedNativeWindow() retries window.embed 40 times and
+# gives up, leaving the OpenShot window floating unmanaged. The FreeCAD tool
+# exposes the same set, which is why that one docks.
+
+
+def _frame_margins(window):
+    """(left, top, right, bottom) of the window frame, or zeros."""
+    try:
+        frame = window.frameGeometry()
+        geo = window.geometry()
+        left = max(0, geo.left() - frame.left())
+        top = max(0, geo.top() - frame.top())
+        right = max(0, frame.right() - geo.right())
+        bottom = max(0, frame.bottom() - geo.bottom())
+        return left, top, right, bottom
+    except Exception:
+        return 0, 0, 0, 0
+
+
+def _set_window_flags(window, pairs) -> None:
+    """Apply several (Qt flag, enabled) pairs to the window, in place.
+
+    Uses the QWindow handle so the change is a single atomic flag update
+    (no hide/show cycle, no flicker, and Qt does not reset the geometry).
+    """
+    try:
+        from PyQt5.QtWidgets import QApplication
+    except Exception:
+        return
+    handle = None
+    try:
+        handle = window.windowHandle()
+    except Exception:
+        handle = None
+    if handle is None:
+        try:
+            window.createWinId()
+            handle = window.windowHandle()
+        except Exception:
+            handle = None
+    if handle is not None:
+        try:
+            flags = handle.flags()
+            for flag, enabled in pairs:
+                flags = (flags | flag) if enabled else (flags & ~flag)
+            handle.setFlags(flags)
+            QApplication.processEvents()
+            return
+        except Exception:
+            pass
+    try:
+        flags = window.windowFlags()
+        for flag, enabled in pairs:
+            flags = (flags | flag) if enabled else (flags & ~flag)
+        window.setWindowFlags(flags)
+        QApplication.processEvents()
+    except Exception:
+        pass
+
+
+def _qt_flag(name: str):
+    from PyQt5.QtCore import Qt
+    return getattr(Qt, name)
+
+
+def _is_frameless(window) -> bool:
+    """True when the window currently has no frame (decoration) to compensate for.
+
+    _set_window_flags() flips the flag on the QWindow handle, and the widget's
+    own windowFlags() does not always reflect that change, so check both.
+    """
+    flag = _qt_flag("FramelessWindowHint")
+    try:
+        handle = window.windowHandle()
+        if handle is not None and (handle.flags() & flag):
+            return True
+    except Exception:
+        pass
+    try:
+        return bool(window.windowFlags() & flag)
+    except Exception:
+        return False
+
+
+def _move_window(window, x, y, width, height) -> Dict[str, Any]:
+    """Place the window so its OUTER rect matches the requested bounds.
+
+    setGeometry() sets the CLIENT rect, so while a title bar is present the
+    outer rect lands a title bar below/right of the request; compensate with
+    the current frame margins. Skip the compensation when the window is
+    frameless — Qt's cached margins stay stale (32px) after the frame is
+    stripped, and applying them would push the window off by exactly that
+    much. Compensating only when a frame actually exists keeps both paths
+    (embed, then later reposition) exact.
+    """
+    tx, ty = int(x), int(y)
+    tw, th = max(1, int(width)), max(1, int(height))
+    compensate = not _is_frameless(window)
+
+    def _apply():
+        left, top, right, bottom = _frame_margins(window) if compensate else (0, 0, 0, 0)
+        window.setGeometry(tx + left, ty + top,
+                           max(1, tw - left - right), max(1, th - top - bottom))
+
+    def _pump():
+        try:
+            from PyQt5.QtWidgets import QApplication
+            QApplication.processEvents()
+        except Exception:
+            pass
+
+    _apply()
+    _pump()
+    # A WM can nudge the first placement; re-assert once with fresh margins.
+    if compensate:
+        _apply()
+        _pump()
+    try:
+        window.raise_()
+    except Exception:
+        pass
+    try:
+        window.show()
+    except Exception:
+        pass
+    _pump()
+    # frameGeometry() is the OUTER rect, but Qt's cached frame margins go stale
+    # after a flag change; prefer the client rect when frameless.
+    geo = window.geometry() if not compensate else window.frameGeometry()
+    return {
+        "success": True,
+        "x": int(geo.x()),
+        "y": int(geo.y()),
+        "width": int(geo.width()),
+        "height": int(geo.height()),
+    }
+
+
+def window_embed(x: int = 0, y: int = 0, width: int = 1024, height: int = 768,
+                 frameless: bool = True, alwaysOnTop: bool = True) -> Dict[str, Any]:
+    """Configure the OpenShot window for panel embedding.
+
+    Frame and stacking are applied in ONE in-place flag change, then the
+    geometry: with no frame the client rect IS the outer rect, so the bounds
+    land exactly. Order matters — the frame must be off before the geometry is
+    set, or the title bar shifts the position.
+    """
+    try:
+        window = _window()
+    except Exception as exc:
+        return {"success": False, "error": str(exc)}
+
+    result: Dict[str, Any] = {"success": True, "embed_config": {
+        "x": int(x), "y": int(y), "width": int(width), "height": int(height),
+        "frameless": bool(frameless), "alwaysOnTop": bool(alwaysOnTop),
+    }}
+    try:
+        _set_window_flags(window, [
+            (_qt_flag("FramelessWindowHint"), bool(frameless)),
+            (_qt_flag("WindowStaysOnTopHint"), bool(alwaysOnTop)),
+        ])
+    except Exception as exc:
+        result["flags_error"] = str(exc)
+
+    try:
+        placed = _move_window(window, x, y, width, height)
+        result.update({k: placed[k] for k in ("x", "y", "width", "height") if k in placed})
+    except Exception as exc:
+        result["position_error"] = str(exc)
+    return result
+
+
+def window_set_position(x: int = 0, y: int = 0, width: int = 1024,
+                        height: int = 768) -> Dict[str, Any]:
+    """Move and resize the OpenShot window (outer rect = the given bounds)."""
+    try:
+        return _move_window(_window(), x, y, width, height)
+    except Exception as exc:
+        return {"success": False, "error": str(exc)}
+
+
+def window_set_decorations(hidden: bool = False) -> Dict[str, Any]:
+    """Show or hide the title bar/borders, in place."""
+    try:
+        window = _window()
+        _set_window_flags(window, [(_qt_flag("FramelessWindowHint"), bool(hidden))])
+        return {"success": True, "decorations_hidden": bool(hidden)}
+    except Exception as exc:
+        return {"success": False, "error": str(exc)}
+
+
+def window_set_always_on_top(enabled: bool = False) -> Dict[str, Any]:
+    """Set or clear the always-on-top flag, in place."""
+    try:
+        window = _window()
+        _set_window_flags(window, [(_qt_flag("WindowStaysOnTopHint"), bool(enabled))])
+        return {"success": True, "always_on_top": bool(enabled)}
+    except Exception as exc:
+        return {"success": False, "error": str(exc)}
+
+
+def window_release() -> Dict[str, Any]:
+    """Restore the window to a normal decorated state (undo embed)."""
+    try:
+        window = _window()
+        _set_window_flags(window, [
+            (_qt_flag("FramelessWindowHint"), False),
+            (_qt_flag("WindowStaysOnTopHint"), False),
+        ])
+        return {"success": True, "released": True}
+    except Exception as exc:
+        return {"success": False, "error": str(exc)}
+
+
 def _find_clip(clip_id: str) -> Optional[Dict[str, Any]]:
     doc = _project()._data
     for clip in doc.get("clips") or []:
@@ -464,6 +689,12 @@ def install_bridge(app, port: int):
         port=int(port), marshal_to_qt=True,
     )
     server.register_many(openshot_methods.get_public_methods())
+    # Native window control for SONG's docking/panel embedding.
+    server.register("window.embed", window_embed)
+    server.register("window.set_position", window_set_position)
+    server.register("window.set_decorations", window_set_decorations)
+    server.register("window.set_always_on_top", window_set_always_on_top)
+    server.register("window.release", window_release)
     server.register("rpc.list_methods", server.list_methods)
     server.register("rpc.get_method_info", server.get_method_info)
     server.register("rpc.discover", lambda: {

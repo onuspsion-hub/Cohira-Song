@@ -20,7 +20,7 @@
   "port": 7341,
   "endpointId": "openshot",
   "windowType": "native",
-  "dockedByDefault": false,
+  "dockedByDefault": true,
   "capabilities": [
     "Project (.osp) create/open/save, profiles (414 bundled), export presets",
     "Media import + probe, clips on tracks, colour clips, titles (47 SVG + text)",

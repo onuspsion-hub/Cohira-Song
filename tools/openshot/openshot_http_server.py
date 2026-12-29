@@ -416,6 +416,60 @@ def _build_method_descriptions() -> list:
             "description": "List every available OpenShot action name.",
             "params": {"type": "object", "properties": {}},
         },
+        {
+            "name": "window.embed",
+            "description": (
+                "Configure the OpenShot window for panel embedding: frameless + "
+                "always-on-top + exact bounds, applied in one flag change so the "
+                "outer rect lands on the requested bounds. Called by SONG when "
+                "docking the tool."
+            ),
+            "params": {
+                "type": "object",
+                "properties": {
+                    "x": {"type": "integer"},
+                    "y": {"type": "integer"},
+                    "width": {"type": "integer"},
+                    "height": {"type": "integer"},
+                    "frameless": {"type": "boolean"},
+                    "alwaysOnTop": {"type": "boolean"},
+                },
+            },
+        },
+        {
+            "name": "window.set_position",
+            "description": "Move and resize the OpenShot window (outer rect = bounds).",
+            "params": {
+                "type": "object",
+                "properties": {
+                    "x": {"type": "integer"},
+                    "y": {"type": "integer"},
+                    "width": {"type": "integer"},
+                    "height": {"type": "integer"},
+                },
+            },
+        },
+        {
+            "name": "window.set_decorations",
+            "description": "Show or hide the OpenShot window title bar/borders, in place.",
+            "params": {
+                "type": "object",
+                "properties": {"hidden": {"type": "boolean"}},
+            },
+        },
+        {
+            "name": "window.set_always_on_top",
+            "description": "Set or clear the OpenShot window's always-on-top flag, in place.",
+            "params": {
+                "type": "object",
+                "properties": {"enabled": {"type": "boolean"}},
+            },
+        },
+        {
+            "name": "window.release",
+            "description": "Restore the OpenShot window to a normal decorated state (undo embed).",
+            "params": {"type": "object", "properties": {}},
+        },
     ]
 
 
@@ -426,6 +480,20 @@ def serve(port: int, host: str = "127.0.0.1", marshal_to_qt: bool = False):
 
     server = OpenShotHTTPJSONRPCServer(host=host, port=port, marshal_to_qt=marshal_to_qt)
     server.register_many(get_public_methods())
+    # Advertised in rpc.discover; without a GUI they return a clean
+    # {"success": false} rather than "Method not found".
+    try:
+        import openshot_gui_bridge as _bridge
+        for _name, _fn in (
+            ("window.embed", _bridge.window_embed),
+            ("window.set_position", _bridge.window_set_position),
+            ("window.set_decorations", _bridge.window_set_decorations),
+            ("window.set_always_on_top", _bridge.window_set_always_on_top),
+            ("window.release", _bridge.window_release),
+        ):
+            server.register(_name, _fn)
+    except Exception:
+        pass
     server.register("rpc.list_methods", server.list_methods)
     server.register("rpc.get_method_info", server.get_method_info)
     server.register("rpc.discover", lambda: {"methods": _build_method_descriptions(),

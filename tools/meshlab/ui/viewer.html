@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MeshLab — live viewer</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden;
+    font: 13px/1.4 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    background: #14161a; color: #e6e9ef; }
+  #app { display: flex; height: 100%; }
+  #side { width: 268px; flex: 0 0 268px; display: flex; flex-direction: column;
+    background: #1b1e24; border-right: 1px solid #2a2f38; }
+  #stage { flex: 1 1 auto; position: relative; min-width: 0; background: #0e1013; }
+  canvas { display: block; width: 100%; height: 100%; }
+  h1 { font-size: 13px; font-weight: 600; margin: 0; padding: 12px 14px;
+    letter-spacing: .02em; border-bottom: 1px solid #2a2f38; }
+  h1 span { color: #7c8798; font-weight: 400; }
+  .body { padding: 12px 14px; overflow-y: auto; flex: 1 1 auto; }
+  .group { margin-bottom: 16px; }
+  .group > label { display: block; font-size: 11px; text-transform: uppercase;
+    letter-spacing: .06em; color: #7c8798; margin-bottom: 6px; }
+  .stat { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; }
+  .stat b { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .stat span { color: #7c8798; }
+  button { width: 100%; padding: 8px 10px; margin-bottom: 6px; border-radius: 6px;
+    border: 1px solid #333a45; background: #232830; color: #e6e9ef;
+    font: inherit; cursor: pointer; text-align: left; }
+  button:hover { background: #2b313b; border-color: #3d4653; }
+  button.on { background: #1e4b3a; border-color: #2f7a5c; }
+  button:disabled { opacity: .45; cursor: default; }
+  input[type=range] { width: 100%; }
+  .row { display: flex; gap: 6px; }
+  .row button { margin-bottom: 0; }
+  #hud { position: absolute; left: 12px; bottom: 10px; font-size: 11px;
+    color: #7c8798; pointer-events: none; }
+  #toast { position: absolute; left: 50%; top: 14px; transform: translateX(-50%);
+    background: #2b313b; border: 1px solid #3d4653; border-radius: 6px;
+    padding: 7px 12px; font-size: 12px; opacity: 0; transition: opacity .25s;
+    pointer-events: none; max-width: 70%; }
+  #toast.show { opacity: 1; }
+  .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+    background: #4a5568; margin-right: 6px; vertical-align: middle; }
+  .dot.live { background: #38b2ac; box-shadow: 0 0 6px #38b2ac; }
+  .hint { color: #7c8798; font-size: 11px; margin-top: 8px; }
+  #p-state b.on { color: #f0b429; }
+  #badge { position: absolute; right: 12px; top: 12px; padding: 5px 10px;
+    border-radius: 999px; font-size: 11px; font-weight: 600; letter-spacing: .04em;
+    background: #4a3a10; border: 1px solid #7a5f16; color: #f0b429;
+    display: none; pointer-events: none; }
+  #badge.show { display: block; }
+  #badge small { font-weight: 400; opacity: .8; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="side">
+    <h1><span id="conn" class="dot"></span>MeshLab <span>live viewer</span></h1>
+    <div class="body">
+      <div class="group">
+        <label>Mesh</label>
+        <div class="stat"><span>source</span><b id="s-src">—</b></div>
+        <div class="stat"><span>vertices</span><b id="s-verts">—</b></div>
+        <div class="stat"><span>faces</span><b id="s-faces">—</b></div>
+        <div class="stat"><span>texture</span><b id="s-tex">—</b></div>
+      </div>
+      <div class="group">
+        <label>Selection</label>
+        <div class="stat"><span>selected</span><b id="s-sel">0</b></div>
+        <div class="row">
+          <button id="b-invert">Invert</button>
+          <button id="b-clear">Clear</button>
+        </div>
+      </div>
+      <div class="group" id="g-preview">
+        <label>Preview</label>
+        <div id="p-state" class="stat"><span>status</span><b id="s-prev">none</b></div>
+        <div class="row">
+          <button id="b-commit">Commit</button>
+          <button id="b-discard">Discard</button>
+        </div>
+        <div class="hint" id="p-hint">No preview. Run preview_smooth to try a repair.</div>
+      </div>
+      <div class="group">
+        <label>View</label>
+        <button id="b-sel" class="on">Show selection highlight</button>
+        <button id="b-tex" class="on">Show texture</button>
+        <button id="b-wire">Wireframe</button>
+        <button id="b-reset">Reset camera</button>
+        <input id="b-bright" type="range" min="0.2" max="2.2" step="0.05" value="1">
+        <div class="hint">drag to orbit · scroll to zoom · right-drag to pan</div>
+      </div>
+    </div>
+  </div>
+  <div id="stage">
+    <canvas id="c"></canvas>
+    <div id="badge"></div>
+    <div id="hud"></div>
+    <div id="toast"></div>
+  </div>
+</div>
+
+<script src="/three.min.js"></script>
+<script>
+// ── state ────────────────────────────────────────────────────────────────
+let renderer, scene, camera, mesh, mat, selPoints, selMat;
+let showSelection = true, wireframe = false, showTexture = true;
+let loadedTexture = null;  // kept so the texture toggle can re-attach it
+const cam = { theta: 0, phi: Math.PI / 2, dist: 1.8, target: new THREE.Vector3() };
+let bounds = null;
+
+const $ = (id) => document.getElementById(id);
+const toast = (msg) => {
+  const t = $('toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2600);
+};
+
+// ── three.js bootstrap ───────────────────────────────────────────────────
+function init() {
+  const canvas = $('c');
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+  renderer.setClearColor(0x0e1013, 1);
+
+  scene = new THREE.Scene();
+  camera = new THREE.PerspectiveCamera(38, 1, 0.001, 1000);
+
+  scene.add(new THREE.AmbientLight(0xffffff, 0.55));
+  const key = new THREE.DirectionalLight(0xffffff, 1.5); key.position.set(1.4, 1.6, 1.8); scene.add(key);
+  const fill = new THREE.DirectionalLight(0xbfd4ff, 0.7); fill.position.set(-1.6, 0.2, 1.0); scene.add(fill);
+  const rim = new THREE.DirectionalLight(0xffffff, 0.9); rim.position.set(-0.6, 1.2, -1.8); scene.add(rim);
+
+  window.addEventListener('resize', resize);
+  resize();
+  animate();
+}
+
+function resize() {
+  const stage = $('stage');
+  const w = Math.max(1, stage.clientWidth), h = Math.max(1, stage.clientHeight);
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+
+function animate() {
+  requestAnimationFrame(animate);
+  if (!camera) return;
+  // spherical orbit
+  const { theta, phi, dist, target } = cam;
+  camera.position.set(
+    target.x + dist * Math.sin(phi) * Math.sin(theta),
+    target.y + dist * Math.cos(phi),
+    target.z + dist * Math.sin(phi) * Math.cos(theta)
+  );
+  camera.lookAt(target);
+  renderer.render(scene, camera);
+}
+
+// ── camera controls ──────────────────────────────────────────────────────
+(function controls() {
+  const el = $('stage');
+  let down = false, btn = 0, px = 0, py = 0;
+  el.addEventListener('pointerdown', (e) => { down = true; btn = e.button; px = e.clientX; py = e.clientY; el.setPointerCapture(e.pointerId); });
+  el.addEventListener('pointerup', (e) => { down = false; try { el.releasePointerCapture(e.pointerId); } catch (_) {} });
+  el.addEventListener('pointermove', (e) => {
+    if (!down) return;
+    const dx = e.clientX - px, dy = e.clientY - py; px = e.clientX; py = e.clientY;
+    if (btn === 2) {
+      // pan
+      const s = cam.dist * 0.0012;
+      const right = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 0);
+      const up = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 1);
+      cam.target.addScaledVector(right, -dx * s).addScaledVector(up, dy * s);
+    } else {
+      cam.theta -= dx * 0.006;
+      cam.phi = Math.max(0.08, Math.min(Math.PI - 0.08, cam.phi - dy * 0.006));
+    }
+  });
+  el.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    cam.dist = Math.max(0.05, Math.min(50, cam.dist * (1 + Math.sign(e.deltaY) * 0.09)));
+  }, { passive: false });
+  el.addEventListener('contextmenu', (e) => e.preventDefault());
+})();
+
+// ── mesh loading from the bridge ─────────────────────────────────────────
+async function refresh() {
+  try {
+    const r = await fetch('/api/state');
+    const s = await r.json();
+    $('conn').classList.add('live');
+    // If the tool was updated the served page may be newer than this document.
+    // The webview keeps its old DOM across a tool restart, so reload once.
+    if (s.viewer_version && refresh._ver === undefined) refresh._ver = s.viewer_version;
+    if (s.viewer_version && refresh._ver && s.viewer_version !== refresh._ver) {
+      location.reload();
+      return;
+    }
+    if (!s.loaded) { setStats(null); return; }
+    if (s.revision !== refresh._rev) { refresh._rev = s.revision; await loadMesh(); }
+    setStats(s);
+  } catch (err) {
+    $('conn').classList.remove('live');
+  }
+}
+
+function setStats(s) {
+  if (!s) {
+    $('s-src').textContent = 'no mesh'; $('s-verts').textContent = '—';
+    $('s-faces').textContent = '—'; $('s-tex').textContent = '—';
+    $('s-sel').textContent = '0';
+    setPreview(null);
+    return;
+  }
+  $('s-src').textContent = (s.source || '').split('/').pop() || '—';
+  $('s-verts').textContent = (s.vertices || 0).toLocaleString();
+  $('s-faces').textContent = (s.faces || 0).toLocaleString();
+  $('s-tex').textContent = s.texture_url ? 'bound' : 'none';
+  $('s-sel').textContent = (s.selected || 0).toLocaleString();
+  setPreview(s);
+}
+
+// ── preview state (an uncommitted trial repair) ──────────────────────────
+function setPreview(s) {
+  const on = !!(s && s.preview);
+  const label = (s && s.preview_label) || '';
+  const badge = $('badge');
+  $('s-prev').textContent = on ? 'active' : 'none';
+  $('s-prev').classList.toggle('on', on);
+  $('b-commit').disabled = !on;
+  $('b-discard').disabled = !on;
+  $('p-hint').textContent = on
+    ? 'Previewing: ' + label + '. The real mesh is untouched until you commit.'
+    : 'No preview. Run preview_smooth to try a repair.';
+  if (on) {
+    badge.innerHTML = 'PREVIEW <small>' + (label || '') + '</small>';
+    badge.classList.add('show');
+  } else {
+    badge.classList.remove('show');
+  }
+}
+
+async function loadMesh() {
+  toast('loading mesh…');
+  const r = await fetch('/api/geometry');
+  const g = await r.json();
+  if (g.error) { toast(g.error); return; }
+
+  const pos = new Float32Array(g.positions);
+  const nor = new Float32Array(g.normals);
+  const idx = new Uint32Array(g.indices);
+
+  if (mesh) { scene.remove(mesh); mesh.geometry.dispose(); mesh = null; }
+  if (selPoints) { scene.remove(selPoints); selPoints.geometry.dispose(); selPoints = null; }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  if (g.normals && g.normals.length) geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  if (g.uv && g.uv.length) geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.uv), 2));
+  geo.setIndex(new THREE.BufferAttribute(idx, 1));
+  if (!g.normals || !g.normals.length) geo.computeVertexNormals();
+
+  mat = new THREE.MeshStandardMaterial({
+    color: 0xffffff, roughness: 0.72, metalness: 0.04, side: THREE.DoubleSide,
+    wireframe: wireframe,
+  });
+
+  if (g.texture_url) {
+    const loader = new THREE.TextureLoader();
+    loader.load(g.texture_url, (tex) => {
+      tex.colorSpace = THREE.SRGBColorSpace;
+      loadedTexture = tex;
+      // honour the current toggle state — the user may have hidden the texture
+      // before this finished loading
+      if (showTexture) { mat.map = tex; mat.needsUpdate = true; }
+      toast('texture bound');
+    }, undefined, () => toast('texture failed to load'));
+  } else {
+    loadedTexture = null;
+  }
+
+  // keep the material's appearance in sync with the current toggles, so a
+  // reload does not silently re-enable a texture the user turned off
+  if (!showTexture) mat.color.setScalar(parseFloat($('b-bright').value || '1'));
+
+  mesh = new THREE.Mesh(geo, mat);
+  scene.add(mesh);
+
+  // selection point cloud (rebuilt per revision)
+  selPoints = makeSelectionPoints(g);
+  scene.add(selPoints);
+
+  bounds = g.bounds;
+  fitCamera(bounds);
+  $('hud').textContent = `${(g.positions.length / 3).toLocaleString()} verts · ${idx.length / 3} tris`;
+  toast('mesh loaded');
+}
+
+function makeSelectionPoints(g) {
+  const geo = new THREE.BufferGeometry();
+  const sel = g.selection || [];
+  const arr = new Float32Array(sel.length * 3);
+  for (let i = 0; i < sel.length; i++) {
+    const v = sel[i] * 3;
+    arr[i * 3] = g.positions[v]; arr[i * 3 + 1] = g.positions[v + 1]; arr[i * 3 + 2] = g.positions[v + 2];
+  }
+  geo.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+  selMat = new THREE.PointsMaterial({
+    color: 0x35d6c4, size: 0.006, sizeAttenuation: true,
+    depthTest: false, transparent: true, opacity: 0.9,
+  });
+  const pts = new THREE.Points(geo, selMat);
+  pts.visible = showSelection && sel.length > 0;
+  pts.renderOrder = 999;
+  return pts;
+}
+
+// Attach or detach the texture without rebuilding the geometry. The UVs stay
+// on the geometry either way, so re-enabling is instant.
+function applyTexture() {
+  if (!mat) return;
+  mat.map = showTexture ? loadedTexture : null;
+  mat.color.setScalar(showTexture ? 1 : parseFloat($('b-bright').value || '1'));
+  mat.needsUpdate = true;
+}
+
+function fitCamera(b) {
+  if (!b) return;
+  const cx = (b.min[0] + b.max[0]) / 2, cy = (b.min[1] + b.max[1]) / 2, cz = (b.min[2] + b.max[2]) / 2;
+  const dx = b.max[0] - b.min[0], dy = b.max[1] - b.min[1], dz = b.max[2] - b.min[2];
+  const radius = Math.max(dx, dy, dz) * 0.5 || 1;
+  cam.target.set(cx, cy, cz);
+  cam.dist = radius / Math.sin((camera.fov * Math.PI / 180) / 2) * 1.25;
+  cam.theta = 0; cam.phi = Math.PI / 2;
+}
+
+// ── buttons ──────────────────────────────────────────────────────────────
+$('b-sel').onclick = (e) => {
+  showSelection = !showSelection;
+  e.target.classList.toggle('on', showSelection);
+  if (selPoints) selPoints.visible = showSelection && selPoints.geometry.attributes.position.count > 0;
+};
+$('b-wire').onclick = (e) => {
+  wireframe = !wireframe;
+  e.target.classList.toggle('on', wireframe);
+  if (mat) { mat.wireframe = wireframe; mat.needsUpdate = true; }
+};
+$('b-tex').onclick = (e) => {
+  showTexture = !showTexture;
+  e.target.classList.toggle('on', showTexture);
+  applyTexture();
+  toast(showTexture ? 'texture on' : 'texture off');
+};
+$('b-reset').onclick = () => fitCamera(bounds);
+$('b-bright').oninput = (e) => {
+  // brightness only affects the untextured surface — a texture carries its own
+  if (mat && !showTexture) { mat.color.setScalar(parseFloat(e.target.value)); }
+};
+$('b-invert').onclick = async () => { await fetch('/api/invert', { method: 'POST' }); refresh(); };
+$('b-clear').onclick = async () => { await fetch('/api/clear', { method: 'POST' }); refresh(); };
+$('b-commit').onclick = async () => {
+  const r = await fetch('/api/commit', { method: 'POST' });
+  const j = await r.json();
+  toast(j.ok ? 'preview committed' : ('commit failed: ' + (j.error || '')));
+  await refresh();
+};
+$('b-discard').onclick = async () => {
+  const r = await fetch('/api/discard', { method: 'POST' });
+  const j = await r.json();
+  toast(j.ok ? 'preview discarded' : ('discard failed: ' + (j.error || '')));
+  await refresh();
+};
+
+init();
+refresh();
+setInterval(refresh, 1200);
+</script>
+</body>
+</html>
