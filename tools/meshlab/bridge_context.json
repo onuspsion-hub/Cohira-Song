@@ -53,5 +53,6 @@
     "pymeshlab",
     "numpy"
   ],
-  "install_notes": "Installs pymeshlab + numpy from PyPI (manylinux wheel, no compiler needed). No MeshLab GUI required."
+  "install_notes": "Installs pymeshlab + numpy from PyPI (manylinux wheel, no compiler needed). No MeshLab GUI required.",
+  "installHook": "install_hook.py"
 }
