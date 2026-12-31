@@ -149,33 +149,51 @@ function retainImages(messages, { maxImages = MAX_REQUEST_IMAGES, maxImageBytes 
   };
   let imageCount = 0;
   let totalBytes = 0;
-  const keep = new Set();
+  // keptImages: message index -> array of retained indices into _songImages.
+  const keptImages = new Map();
+  // Reserve images newest-first so the most recently opened image is the first
+  // to survive when the count/byte limits are hit. This applies to the
+  // protected current turn too: a turn that opens many images no longer
+  // escapes pruning only to overrun the provider-level hard cap later.
   const reserve = index => {
     const message = messages[index];
-    if (!isImageMessage(message) || keep.has(index)) return;
-    const count = message._songImages.length;
-    const bytes = message._songImages.reduce((total, attachment) => total + attachmentBytes(attachment), 0);
-    // Protected messages always keep their images even if they alone exceed
-    // the limits; providerMessages still enforces the hard cap for that case.
-    if (index < protectedFrom && (imageCount + count > maxImages || totalBytes + bytes > maxImageBytes)) return;
-    imageCount += count;
-    totalBytes += bytes;
-    keep.add(index);
+    if (!isImageMessage(message) || keptImages.has(index)) return;
+    const kept = [];
+    for (let i = message._songImages.length - 1; i >= 0; i--) {
+      const bytes = attachmentBytes(message._songImages[i]);
+      if (imageCount + 1 > maxImages || totalBytes + bytes > maxImageBytes) break;
+      imageCount += 1;
+      totalBytes += bytes;
+      kept.push(i);
+    }
+    if (kept.length) keptImages.set(index, kept);
   };
-  // Reserve the protected turn first, then older turns newest-first with
-  // whatever budget is left.
-  for (let index = protectedFrom; index < messages.length; index++) reserve(index);
+  // Reserve the protected turn first (newest message first, newest image first),
+  // then older turns newest-first with whatever budget is left.
+  for (let index = messages.length - 1; index >= protectedFrom; index--) reserve(index);
   for (let index = protectedFrom - 1; index >= 0; index--) reserve(index);
   return messages.map((message, index) => {
     const { _songImages, _songSyntheticImage, ...copy } = message;
     if (!isImageMessage(message)) return copy;
-    if (keep.has(index)) return { ...copy, _songImages, ...(_songSyntheticImage ? { _songSyntheticImage: true } : {}) };
-    const placeholders = _songImages.map(imagePlaceholder).join('\n');
+    const kept = keptImages.get(index);
+    if (kept && kept.length === _songImages.length) {
+      return { ...copy, _songImages, ...(_songSyntheticImage ? { _songSyntheticImage: true } : {}) };
+    }
+    // Some or all of this message's images were dropped: keep the retained
+    // subset (in original order) and append placeholders for the rest so the
+    // model keeps the context of what it already saw.
+    const keptSet = new Set(kept || []);
+    const retained = _songImages.filter((_, i) => keptSet.has(i));
+    const dropped = _songImages.filter((_, i) => !keptSet.has(i));
+    const placeholders = dropped.map(imagePlaceholder).join('\n');
     const content = typeof copy.content === 'string'
       ? (copy.content ? `${copy.content}\n${placeholders}` : placeholders)
       : Array.isArray(copy.content)
         ? [...copy.content, { type: 'text', text: placeholders }]
         : placeholders;
+    if (retained.length) {
+      return { ...copy, _songImages: retained, content, ...(_songSyntheticImage ? { _songSyntheticImage: true } : {}) };
+    }
     return { ...copy, content };
   });
 }
