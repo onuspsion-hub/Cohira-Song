@@ -532,9 +532,9 @@ function createWindow(nativeEmbedding) {
     _lastFocusState = false;
     if (_pendingBlurTimer) clearTimeout(_pendingBlurTimer);
     // Give a short grace period so a focus hop into the docked tool itself
-    // (which is a separate top-level window) does not hide it out from under
-    // the user. If the tool is the active window after the grace, keep it
-    // visible; otherwise hide it so it can never block another app.
+    // (which is a separate top-level window) does not minimize it out from
+    // under the user. If the tool is the active window after the grace, keep
+    // it visible; otherwise minimize it so it can never block another app.
     _pendingBlurTimer = setTimeout(async () => {
       _pendingBlurTimer = null;
       if (!mainWindow || mainWindow.isDestroyed()) return;
@@ -544,7 +544,7 @@ function createWindow(nativeEmbedding) {
         logger.debug('[WM] Keeping docked tool visible — it is the active window');
         return;
       }
-      _setEmbeddedVisibility(false);
+      _setEmbeddedMinimized(true);
     }, BLUR_GRACE_MS);
   });
 
@@ -553,13 +553,12 @@ function createWindow(nativeEmbedding) {
       clearTimeout(_pendingBlurTimer);
       _pendingBlurTimer = null;
     }
-    if (_embeddedMinimizedBySong && !mainWindow.isMinimized() && mainWindow.isVisible() && !globalStore.isChatOnlyMode()) {
+    if (!mainWindow.isMinimized() && mainWindow.isVisible() && !globalStore.isChatOnlyMode()) {
       _embeddedMinimizedBySong = false;
       lastContentPos = null;
       _setEmbeddedMinimized(false);
       setTimeout(() => repositionEmbedded('restore-focus'), 150);
     }
-    _setEmbeddedVisibility(true);
     if (_lastFocusState === true) return; // already focused, skip
     _lastFocusState = true;
     _toggleAlwaysOnTop(true);

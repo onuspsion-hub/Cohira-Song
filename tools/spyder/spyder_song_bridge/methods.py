@@ -992,22 +992,20 @@ def _win_set_visible(plugin, visible=True):
 
 
 def _win_set_minimized(plugin, minimized=True):
-    """Minimize or restore the Spyder main window using portable Qt calls.
-
-    The docked window is frameless, so hiding it is visually identical to
-    minimizing. hide()/show() is also more reliable than
-    showMinimized()/showNormal(), which on some window managers leave a
-    frameless window stuck in the WM's hidden state.
-    """
+    """Minimize or restore the Spyder main window using portable Qt calls."""
     win = _main_window(plugin)
     if win is None:
         return {"success": False, "error": "No main window"}
     try:
         minimized = bool(minimized)
         if minimized:
-            win.hide()
+            win.showMinimized()
         else:
-            win.show()
+            win.showNormal()
+            try:
+                win.activateWindow()
+            except Exception:  # noqa: BLE001
+                pass
         return {"success": True, "minimized": minimized}
     except Exception as exc:  # noqa: BLE001
         return {"success": False, "error": f"{type(exc).__name__}: {exc}"}

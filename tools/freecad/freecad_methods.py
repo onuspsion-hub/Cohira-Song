@@ -1206,24 +1206,20 @@ def window_set_visible(visible: bool = True) -> dict:
 
 
 def window_set_minimized(minimized: bool = True) -> dict:
-    """Minimize or restore the FreeCAD main window using portable Qt calls.
-
-    The docked window is frameless, so there is no taskbar entry to minimize
-    to: hiding it is visually identical. hide()/show() is also more reliable
-    than showMinimized()/showNormal(), which on some window managers leave a
-    frameless window stuck in the WM's hidden state (a showNormal() call
-    updates Qt's isMinimized() but never re-maps the native window, so the
-    tool never reappears).
-    """
+    """Minimize or restore the FreeCAD main window using portable Qt calls."""
     try:
         mw = Gui.getMainWindow()
         if mw is None:
             return _err("No main window")
         minimized = bool(minimized)
         if minimized:
-            mw.hide()
+            mw.showMinimized()
         else:
-            mw.show()
+            mw.showNormal()
+            try:
+                mw.activateWindow()
+            except Exception:
+                pass
         return _ok({"minimized": minimized})
     except Exception as e:
         return _err(str(e))
