@@ -842,49 +842,31 @@ def _window_handle(win):
 
 
 def _set_flags(win, pairs):
-    """Apply several (flag, enabled) pairs to the window, IN PLACE.
+    """Apply several (flag, enabled) pairs to the window.
 
-    Uses QWindow.setFlags() when a handle is available: that changes the flags
-    on the existing native window, so the window is not recreated and focus is
-    not stolen. QWidget.setWindowFlags() does recreate it (it tears down and
-    rebuilds the native window), which is why it is only the fallback here.
-
-    NB: the widget and its QWindow keep SEPARATE flag sets — after a
-    QWindow.setFlags() the widget's own windowFlags() is stale. So every flag
-    change must go through here; mixing in a widget-level setWindowFlags()
-    would rebuild from the stale copy and silently drop these flags.
+    Spyder runs on PyQt5, which — unlike FreeCAD's PySide — silently ignores
+    QWindow.setFlags() for decoration/stacking hints (FramelessWindowHint,
+    WindowStaysOnTopHint) on an already-mapped window: the window manager is
+    never asked to re-map, so the titlebar stays and the on-top hint never
+    takes effect. The only reliable runtime way to change these flags on PyQt5
+    is to hide the widget, set the flags (which recreates the native window),
+    and show it again.
     """
     from qtpy.QtWidgets import QApplication
 
-    handle = _window_handle(win)
-    if handle is not None:
-        try:
-            current_flags = handle.flags()
-            flags = current_flags
-            for flag, enabled in pairs:
-                if enabled:
-                    flags |= flag
-                else:
-                    flags &= ~flag
-            if flags == current_flags:
-                return
-            handle.setFlags(flags)
-            QApplication.processEvents()
-            return
-        except Exception:  # noqa: BLE001
-            pass  # fall through to the widget-level path
-
-    current_flags = win.windowFlags()
-    flags = current_flags
+    flags = win.windowFlags()
     for flag, enabled in pairs:
         if enabled:
             flags |= flag
         else:
             flags &= ~flag
-    if flags == current_flags:
-        return
-    win.setWindowFlags(flags)   # recreates the native window
-    win.show()                  # ...so show it again
+
+    was_visible = win.isVisible()
+    if was_visible:
+        win.hide()
+    win.setWindowFlags(flags)
+    if was_visible:
+        win.show()
     QApplication.processEvents()
 
 
