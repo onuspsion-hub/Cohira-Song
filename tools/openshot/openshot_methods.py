@@ -110,6 +110,25 @@ def _project_json() -> Dict[str, Any]:
     return get_doc().to_project_json()
 
 
+def _doc_op(operation: Callable[[doc_mod.ProjectDoc], Any]) -> Any:
+    """Run a `ProjectDoc` operation, syncing back into the live GUI if attached.
+
+    Effects, keyframes, transitions, tracks and markers only exist on the
+    document model (`openshot_doc.ProjectDoc`). In live GUI mode the headless
+    document is *not* the project the user is looking at, so an operation run
+    against it would fail with "Unknown clip id". Instead we snapshot the live
+    project into a temporary ProjectDoc, run the operation there, and push the
+    diff back through OpenShot's UpdateManager — the window repaints and
+    undo/redo stays in sync, exactly like a GUI-initiated edit.
+    """
+    if _live_adapter is None:
+        return operation(get_doc())
+    doc = doc_mod.project_from_json(_live_adapter.get_project_json())
+    result = operation(doc)
+    _live_adapter.sync_doc_to_live(doc)
+    return result
+
+
 # ── dependency / state ─────────────────────────────────────────────────────
 
 def check_dependencies() -> Dict[str, Any]:
@@ -280,24 +299,17 @@ def add_clip(path: str = "", layer: int = 1000000, position: float = 0.0,
 
 def add_color_clip(color: str = "#000000", layer: int = 1000000, position: float = 0.0,
                    duration: float = 150.0, **props: Any) -> Dict[str, Any]:
-    doc = get_doc()
-    clip = doc.add_color_clip(color=color, layer=layer, position=position,
-                              duration=duration, **props)
-    if _live_adapter is not None:
-        return _live_adapter.sync_clip_from_doc(clip["id"], doc)
-    return clip
+    return _doc_op(lambda doc: doc.add_color_clip(color=color, layer=layer, position=position,
+                                                  duration=duration, **props))
 
 
 def add_title(template: str = "Bar_1", layer: int = 1000000, position: float = 0.0,
               duration: float = 150.0, text: Optional[str] = None, **props: Any) -> Dict[str, Any]:
     try:
-        clip = get_doc().add_title(template=template, layer=layer, position=position,
-                                   duration=duration, text=text, **props)
+        return _doc_op(lambda doc: doc.add_title(template=template, layer=layer, position=position,
+                                                 duration=duration, text=text, **props))
     except Exception as exc:
         return _err(f"Could not add title: {exc}")
-    if _live_adapter is not None:
-        return _live_adapter.sync_clip_from_doc(clip["id"], get_doc())
-    return clip
 
 
 def list_clips(layer: Optional[int] = None) -> Dict[str, Any]:
@@ -329,7 +341,7 @@ def update_clip(clip_id: str, **props: Any) -> Dict[str, Any]:
     if _live_adapter is not None and not props:
         return _live_adapter.get_clip(clip_id)
     try:
-        return get_doc().update_clip(clip_id, **props)
+        return _doc_op(lambda doc: doc.update_clip(clip_id, **props))
     except KeyError as exc:
         return _err(str(exc))
 
@@ -354,14 +366,14 @@ def trim_clip(clip_id: str, start: Optional[float] = None, end: Optional[float] 
 
 def split_clip(clip_id: str, frame: float = 0) -> Dict[str, Any]:
     try:
-        return get_doc().split_clip(clip_id, frame=frame)
+        return _doc_op(lambda doc: doc.split_clip(clip_id, frame=frame))
     except Exception as exc:
         return _err(f"Could not split clip: {exc}")
 
 
 def set_clip_property(clip_id: str, property: str = "alpha", value: Any = None) -> Dict[str, Any]:
     try:
-        return get_doc().set_clip_property(clip_id, prop=property, value=value)
+        return _doc_op(lambda doc: doc.set_clip_property(clip_id, prop=property, value=value))
     except Exception as exc:
         return _err(f"Could not set clip property: {exc}")
 
@@ -370,14 +382,14 @@ def set_clip_property(clip_id: str, property: str = "alpha", value: Any = None) 
 
 def add_effect(clip_id: str, class_name: str = "Brightness", **properties: Any) -> Dict[str, Any]:
     try:
-        return get_doc().add_effect(clip_id, class_name, **properties)
+        return _doc_op(lambda doc: doc.add_effect(clip_id, class_name, **properties))
     except Exception as exc:
         return _err(f"Could not add effect: {exc}")
 
 
 def list_clip_effects(clip_id: str) -> Dict[str, Any]:
     try:
-        effects = get_doc().list_clip_effects(clip_id)
+        effects = _doc_op(lambda doc: doc.list_clip_effects(clip_id))
         return {"clip_id": clip_id, "effects": effects}
     except KeyError as exc:
         return _err(str(exc))
@@ -385,14 +397,14 @@ def list_clip_effects(clip_id: str) -> Dict[str, Any]:
 
 def get_effect(clip_id: str, effect_id: str) -> Dict[str, Any]:
     try:
-        return get_doc().get_effect(clip_id, effect_id)
+        return _doc_op(lambda doc: doc.get_effect(clip_id, effect_id))
     except KeyError as exc:
         return _err(str(exc))
 
 
 def set_effect_property(clip_id: str, effect_id: str, property: str = "", value: Any = None) -> Dict[str, Any]:
     try:
-        return get_doc().set_effect_property(clip_id, effect_id, prop=property, value=value)
+        return _doc_op(lambda doc: doc.set_effect_property(clip_id, effect_id, prop=property, value=value))
     except Exception as exc:
         return _err(f"Could not set effect property: {exc}")
 
@@ -400,8 +412,8 @@ def set_effect_property(clip_id: str, effect_id: str, property: str = "", value:
 def add_keyframe(clip_id: str, property: str = "alpha", frame: int = 0, value: Any = None,
                  interpolation: str = "BEZIER", effect_id: Optional[str] = None) -> Dict[str, Any]:
     try:
-        return get_doc().add_keyframe(clip_id, prop=property, frame=frame, value=value,
-                                      interpolation=interpolation, effect_id=effect_id)
+        return _doc_op(lambda doc: doc.add_keyframe(clip_id, prop=property, frame=frame, value=value,
+                                                    interpolation=interpolation, effect_id=effect_id))
     except Exception as exc:
         return _err(f"Could not add keyframe: {exc}")
 
@@ -409,21 +421,22 @@ def add_keyframe(clip_id: str, property: str = "alpha", frame: int = 0, value: A
 def remove_keyframe(clip_id: str, property: str = "alpha", frame: int = 0,
                     effect_id: Optional[str] = None) -> Dict[str, Any]:
     try:
-        return get_doc().remove_keyframe(clip_id, prop=property, frame=frame, effect_id=effect_id)
+        return _doc_op(lambda doc: doc.remove_keyframe(clip_id, prop=property, frame=frame,
+                                                       effect_id=effect_id))
     except Exception as exc:
         return _err(f"Could not remove keyframe: {exc}")
 
 
 def remove_effect(clip_id: str, effect_id: str) -> Dict[str, Any]:
     try:
-        return {"removed": get_doc().remove_effect(clip_id, effect_id)}
+        return {"removed": _doc_op(lambda doc: doc.remove_effect(clip_id, effect_id))}
     except KeyError as exc:
         return _err(str(exc))
 
 
 def reorder_effect(clip_id: str, effect_id: str, order: int = 0) -> Dict[str, Any]:
     try:
-        return get_doc().reorder_effect(clip_id, effect_id, order=order)
+        return _doc_op(lambda doc: doc.reorder_effect(clip_id, effect_id, order=order))
     except KeyError as exc:
         return _err(str(exc))
 
@@ -433,41 +446,60 @@ def reorder_effect(clip_id: str, effect_id: str, order: int = 0) -> Dict[str, An
 def add_transition(from_clip_id: str = "", to_clip_id: str = "", kind: str = "fade",
                    duration: Optional[float] = None) -> Dict[str, Any]:
     try:
-        return get_doc().add_transition(from_clip_id, to_clip_id, kind=kind, duration=duration)
+        return _doc_op(lambda doc: doc.add_transition(from_clip_id, to_clip_id, kind=kind,
+                                                      duration=duration))
     except Exception as exc:
         return _err(f"Could not add transition: {exc}")
 
 
 def list_tracks() -> Dict[str, Any]:
-    return {"tracks": get_doc().list_tracks()}
+    if _live_adapter is not None:
+        try:
+            return {"tracks": _live_adapter.get_state().get("tracks", [])}
+        except Exception:
+            pass
+    doc = _project_json()
+    clips = doc.get("clips") or []
+    tracks = []
+    for layer in sorted(doc.get("layers") or [], key=lambda l: l.get("number", 0)):
+        number = int(layer.get("number", 0))
+        tracks.append({
+            "layer": number,
+            "label": layer.get("label", ""),
+            "locked": bool(layer.get("lock", False)),
+            "clip_count": sum(1 for c in clips if int(c.get("layer", 0)) == number),
+        })
+    return {"tracks": tracks}
 
 
 def add_track(label: str = "") -> Dict[str, Any]:
-    return get_doc().add_track(label=label)
+    return _doc_op(lambda doc: doc.add_track(label=label))
 
 
 def remove_track(layer: int = 1000000) -> Dict[str, Any]:
-    return {"removed": get_doc().remove_track(layer)}
+    return {"removed": _doc_op(lambda doc: doc.remove_track(layer))}
 
 
 def rename_track(layer: int = 1000000, label: str = "") -> Dict[str, Any]:
-    return get_doc().rename_track(layer, label=label)
+    return _doc_op(lambda doc: doc.rename_track(layer, label=label))
 
 
 def lock_track(layer: int = 1000000, locked: bool = True) -> Dict[str, Any]:
-    return get_doc().lock_track(layer, locked=locked)
+    return _doc_op(lambda doc: doc.lock_track(layer, locked=locked))
 
 
 def add_marker(position: int = 0, label: str = "") -> Dict[str, Any]:
-    return get_doc().add_marker(position=position, label=label)
+    return _doc_op(lambda doc: doc.add_marker(position=position, label=label))
 
 
 def list_markers() -> Dict[str, Any]:
-    return {"markers": get_doc().list_markers()}
+    # Read from the unified project JSON so this works in both modes and never
+    # silently falls back to the (empty) headless document.
+    return {"markers": list(_project_json().get("markers") or [])}
 
 
 def remove_marker(marker_id: str = "") -> Dict[str, Any]:
-    return {"removed": get_doc().remove_marker(marker_id)}
+    return {"removed": _doc_op(lambda doc: doc.remove_marker(marker_id))}
 
 
 # ── playhead / playback (GUI signals; headless returns gui_connected: false) ─
@@ -575,7 +607,7 @@ def _run_export_job(job_id: str, payload: Dict[str, Any]) -> None:
         doc = payload.get("project") or _project_json()
         result = engine_mod.render_video(
             doc, payload["path"],
-            codec=payload.get("codec") or "libx264",
+            codec=payload.get("codec") or engine_mod._DEFAULT_VIDEO_CODEC,
             audio_codec=payload.get("audio_codec") or "aac",
             bit_rate=int(payload.get("bit_rate") or 2_000_000),
             fps=payload.get("fps"),
@@ -632,7 +664,7 @@ def _ensure_worker() -> None:
     thread.start()
 
 
-def export_video(path: str = "", codec: str = "libx264", audio_codec: str = "aac",
+def export_video(path: str = "", codec: str = engine_mod._DEFAULT_VIDEO_CODEC, audio_codec: str = "aac",
                  bit_rate: int = 2_000_000, fps: Any = None,
                  width: Optional[int] = None, height: Optional[int] = None,
                  start_frame: Optional[int] = None, end_frame: Optional[int] = None,
@@ -730,13 +762,31 @@ def reset_jobs() -> Dict[str, Any]:
 def get_export_presets() -> Dict[str, Any]:
     """List OpenShot's bundled export presets (if the assets are found)."""
     from openshot_env import openshot_qt_path
+    import xml.etree.ElementTree as ET
 
     root = openshot_qt_path()
     presets_dir = Path(root) / "presets" if root else None
-    if presets_dir and presets_dir.is_dir():
-        names = sorted(p.stem for p in presets_dir.glob("*.json"))
-        return {"total": len(names), "presets": names}
-    return {"total": 0, "presets": []}
+    if not (presets_dir and presets_dir.is_dir()):
+        return {"total": 0, "presets": []}
+
+    # OpenShot ships its presets as XML (`presets/*.xml`), not JSON.
+    presets = []
+    for path in sorted(presets_dir.glob("*.xml")):
+        entry: Dict[str, Any] = {"name": path.stem, "path": str(path)}
+        try:
+            node = ET.parse(path).getroot()
+            for field in ("title", "videoformat", "videocodec", "audiocodec"):
+                value = (node.findtext(field) or "").strip()
+                if value:
+                    entry[field] = value
+            bitrate = node.find("videobitrate")
+            if bitrate is not None:
+                entry["videobitrate"] = {k: (bitrate.get(k) or "").strip()
+                                         for k in ("low", "med", "high") if bitrate.get(k)}
+        except Exception:
+            pass
+        presets.append(entry)
+    return {"total": len(presets), "presets": presets}
 
 
 # ── mode / window controls ─────────────────────────────────────────────────

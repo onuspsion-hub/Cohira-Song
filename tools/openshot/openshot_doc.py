@@ -425,15 +425,49 @@ class ProjectDoc:
                              end=duration, **props)
 
     def _register_file(self, clip_json: Dict[str, Any], path: str) -> None:
-        """Record the media file in the project's files[] (GUI parity)."""
+        """Record the media file in the project's `files[]` and link the clip.
+
+        OpenShot's project schema links every clip to a `files[]` record via
+        `clip["file_id"]`, and each record carries the reader JSON (width,
+        height, duration, media_type, ...). Without this link OpenShot's save
+        path raises `KeyError: 'file_id'` and thumbnails 404.
+        """
         try:
             resolved = str(Path(path).expanduser().resolve())
         except Exception:
             resolved = str(path)
+
         files = self.data.setdefault("files", [])
-        if any(f.get("path") == resolved for f in files):
-            return
-        files.append({"id": _new_id("F"), "path": resolved})
+        existing = next((f for f in files if f.get("path") == resolved), None)
+        if existing is None:
+            reader = copy.deepcopy(clip_json.get("reader") or {})
+            reader["path"] = resolved
+            reader["id"] = _new_id("F")
+            reader["media_type"] = self._media_type(clip_json)
+            files.append(reader)
+            existing = reader
+
+        clip_json["file_id"] = existing.get("id")
+
+    _IMAGE_EXTENSIONS = (
+        ".bmp", ".dpx", ".exr", ".gif", ".jpg", ".jpeg", ".pam", ".pbm", ".pcx",
+        ".pgm", ".png", ".pnm", ".ppm", ".psd", ".sgi", ".svg", ".tga", ".thm",
+        ".tif", ".tiff", ".webp", ".xbm", ".xpm", ".xwd",
+    )
+
+    @classmethod
+    def _media_type(cls, clip_json: Dict[str, Any]) -> str:
+        """OpenShot's `get_media_type()` for a clip's reader."""
+        reader = clip_json.get("reader") or {}
+        path = str(reader.get("path") or "").lower()
+        is_image = path.endswith(cls._IMAGE_EXTENSIONS)
+        if reader.get("has_video") and not is_image:
+            return "video"
+        if reader.get("has_video") and is_image:
+            return "image"
+        if reader.get("has_audio") and not reader.get("has_video"):
+            return "audio"
+        return "video"
 
     def _bump_duration(self, clip_json: Dict[str, Any]) -> None:
         end = float(clip_json.get("position", 0.0)) + float(clip_json.get("end", 0.0))
@@ -527,18 +561,7 @@ class ProjectDoc:
                 "location_x", "location_y", "scale_x", "scale_y", "rotation",
                 "alpha", "volume", "gravity", "anchor", "display", "mixing")]
             raise KeyError(f"Unknown clip property {prop!r}. Try: {', '.join(allowed)}")
-        if isinstance(clip.get(prop), dict) and "Points" in clip.get(prop, {}):
-            # Keyframed property: replace its single default point value.
-            points = clip[prop]["Points"]
-            if points:
-                points[0]["co"]["Y"] = value
-            else:
-                clip[prop]["Points"] = [{"co": {"X": 1.0, "Y": value},
-                                         "handle_left": {"X": 0.5, "Y": value},
-                                         "handle_right": {"X": 0.5, "Y": value},
-                                         "handle_type": 0, "interpolation": 0}]
-        else:
-            clip[prop] = value
+        self._apply_value(clip, prop, value)
         return self._clip_summary(clip)
 
     # ── effects ──────────────────────────────────────────────────────────
@@ -567,7 +590,7 @@ class ProjectDoc:
         effect_json["duration"] = float(clip.get("duration", 0.0))
         for key, value in properties.items():
             if value is not None and key in effect_json:
-                effect_json[key] = value
+                self._apply_value(effect_json, key, value)
         clip.setdefault("effects", []).append(effect_json)
         return {
             "id": effect_json["id"],
@@ -588,11 +611,36 @@ class ProjectDoc:
         _, effect = self._require_effect(clip_id, effect_id)
         return copy.deepcopy(effect)
 
+    @staticmethod
+    def _apply_value(target: Dict[str, Any], prop: str, value: Any) -> Any:
+        """Set a property on a clip/effect JSON, preserving keyframed shape.
+
+        Most numeric properties are libopenshot `Keyframe` objects serialised as
+        `{"Points": [...]}`. Assigning a bare number over one destroys the
+        structure, so a later `add_keyframe` fails with "not keyframed". Update
+        the first point's value instead, like OpenShot's own UI does.
+        """
+        current = target.get(prop)
+        if isinstance(current, dict) and "Points" in current:
+            points = current["Points"]
+            if points:
+                points[0]["co"]["Y"] = value
+            else:
+                current["Points"] = [{
+                    "co": {"X": 1.0, "Y": value},
+                    "handle_left": {"X": 0.5, "Y": value},
+                    "handle_right": {"X": 0.5, "Y": value},
+                    "handle_type": 0, "interpolation": 0,
+                }]
+            return current
+        target[prop] = value
+        return value
+
     def set_effect_property(self, clip_id: str, effect_id: str, prop: str, value: Any) -> Dict[str, Any]:
         _, effect = self._require_effect(clip_id, effect_id)
         if prop not in effect:
             raise KeyError(f"Unknown effect property {prop!r} for {effect.get('class_name')}")
-        effect[prop] = value
+        self._apply_value(effect, prop, value)
         return {"effect_id": effect_id, "property": prop, "value": value}
 
     def add_keyframe(self, clip_id: str, prop: str, frame: int, value: Any,
@@ -687,14 +735,21 @@ class ProjectDoc:
             raise RuntimeError("Could not locate OpenShot's transitions directory (fade.svg).")
 
         reader = openshot.QtImageReader(str(transition_svg))
+        # A fade runs 1.0 -> -1.0 over the transition's length **in frames**
+        # (OpenShot: AddPoint(1, 1.0) / AddPoint(round(end * fps) + 1, -1.0)).
+        fps = self.data.get("fps") or {"num": 30, "den": 1}
+        fps_value = float(fps.get("num") or 30) / float(fps.get("den") or 1) or 30.0
+        end_frame = int(round(duration * fps_value)) + 1
         brightness = openshot.Keyframe()
         brightness.AddPoint(1, 1.0, openshot.BEZIER)
-        brightness.AddPoint(int(duration) + 1, -1.0, openshot.BEZIER)
+        brightness.AddPoint(max(2, end_frame), -1.0, openshot.BEZIER)
         contrast = openshot.Keyframe(3.0)
 
         item = {
             "id": _new_id("X"),
-            "layer": int(left.get("layer", LAYER_STEP)),
+            # The Mask must sit on the UPPER clip's layer: it masks the clip it
+            # overlaps, and libopenshot only composites it above that clip.
+            "layer": int(right.get("layer", left.get("layer", LAYER_STEP))),
             "title": "Transition",
             "type": "Mask",
             "position": overlap_start,
@@ -706,7 +761,9 @@ class ProjectDoc:
             "replace_image": False,
         }
         self._ensure_layer(item["layer"])
-        self.data["clips"].append(item)
+        # Transitions live in the timeline's top-level `effects` list (the .osp
+        # schema OpenShot's UI writes); `clips` is for media only.
+        self.data.setdefault("effects", []).append(item)
         self._bump_duration(item)
         return {"id": item["id"], "type": "Transition", "layer": item["layer"],
                 "position": item["position"], "duration": duration, "template": transition_svg.stem}
@@ -722,7 +779,11 @@ class ProjectDoc:
     # ── markers ─────────────────────────────────────────────────────────
 
     def add_marker(self, position: int, label: str = "") -> Dict[str, Any]:
-        marker = {"id": _new_id("M"), "position": int(position), "label": label or ""}
+        # The timeline UI renders markers from `vector`/`icon` (see
+        # timeline/js/controllers.js `markerPath`); without them the marker is
+        # in the project data but draws nothing.
+        marker = {"id": _new_id("M"), "position": int(position), "label": label or "",
+                  "icon": "blue.png", "vector": "blue"}
         self.data.setdefault("markers", []).append(marker)
         return marker
 

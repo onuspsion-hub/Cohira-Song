@@ -118,6 +118,10 @@ def main():
     profiles = action(port, "list_profiles", {"query": "720"})["result"]
     check("list_profiles finds HD 720", profiles.get("total", 0) > 0)
 
+    codecs = action(port, "list_codecs")["result"]
+    check("list_codecs reports encodable video codecs",
+          any((codecs.get("video_encodable") or {}).values()))
+
     effects = action(port, "list_effects")["result"]
     check("list_effects lists libopenshot effects", effects.get("total", 0) >= 10)
     check("Brightness is an effect",
@@ -182,6 +186,10 @@ def main():
     })["result"]
     check("sync export renders frames", sync_export.get("frames", 0) > 0)
     check("sync export writes a file", out_sync.exists() and out_sync.stat().st_size > 0)
+    # A codec can be "valid" and still emit an audio-only file (libx264 on this
+    # libopenshot build), so assert the rendered file really has video frames.
+    check("sync export contains video frames",
+          (sync_export.get("video_frames") or 0) > 0)
 
     out_async = temp_dir / "async.mp4"
     job = action(port, "export_video", {"path": str(out_async), "end_frame": 10})["result"]
@@ -189,6 +197,8 @@ def main():
     final = _wait_for_job(port, job["job_id"])
     check("async export completes", final.get("status") == "completed")
     check("async export writes a file", out_async.exists() and out_async.stat().st_size > 0)
+    check("async export contains video frames",
+          ((final.get("result") or {}).get("video_frames") or 0) > 0)
 
     print("persistence:")
     project_path = temp_dir / "project.osp"

@@ -165,11 +165,29 @@ class OpenShotHTTPJSONRPCServer:
 
     def register(self, name: str, fn: Callable) -> "OpenShotHTTPJSONRPCServer":
         self._methods[name] = fn
+        # SONG's JSON-RPC client addresses tools as `<endpoint>_<method>`
+        # (e.g. `openshot_execute`), while the descriptors advertise the dotted
+        # form (`openshot.execute`). Register both spellings so either works.
+        if "." in name:
+            self._methods.setdefault(name.replace(".", "_"), fn)
         return self
 
     def register_many(self, methods: Dict[str, Callable]) -> "OpenShotHTTPJSONRPCServer":
-        self._methods.update(methods)
+        for name, fn in methods.items():
+            self.register(name, fn)
         return self
+
+    def _lookup(self, method_name: str):
+        """Resolve a method by exact name, then by dotted/underscored alias."""
+        fn = self._methods.get(method_name)
+        if fn is not None:
+            return fn
+        if "." in method_name:
+            fn = self._methods.get(method_name.replace(".", "_"))
+        if fn is None and "_" in method_name:
+            head, _, tail = method_name.rpartition("_")
+            fn = self._methods.get(f"{head}.{tail}")
+        return fn
 
     # ── main-thread marshaling (GUI mode) ───────────────────────────────
 
@@ -232,7 +250,7 @@ class OpenShotHTTPJSONRPCServer:
         req_id = request.get("id")
         is_notification = req_id is None
 
-        fn = self._methods.get(method_name)
+        fn = self._lookup(method_name)
         if fn is None:
             if is_notification:
                 return None

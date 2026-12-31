@@ -194,12 +194,22 @@ Undo/redo the last edit (live GUI; uses OpenShot's own history).
 
 ## Preview & export
 
-### `export_video(path, codec="libx264", audio_codec="aac", bit_rate=2000000, fps=None, width=None, height=None, start_frame=None, end_frame=None, background=True)`
+### `export_video(path, codec="mpeg4", audio_codec="aac", bit_rate=2000000, fps=None, width=None, height=None, start_frame=None, end_frame=None, background=True)`
 Render the project to a video file. With `background=True` (default) returns a
 `job_id` immediately (async); `background=False` blocks and returns the render
-result `{path, frames, width, height, fps, seconds, bytes}`. In live mode,
-background renders run in a short-lived headless worker so the window stays
-responsive.
+result `{path, codec, frames, video_frames, width, height, fps, seconds, bytes}`.
+In live mode, background renders run in a short-lived headless worker so the
+window stays responsive.
+
+**Codecs:** `list_codecs()` returns `video` (what `IsValidCodec()` accepts) and
+`video_encodable` (what can really encode here) — trust `video_encodable`.
+On this libopenshot 0.3.2 build `libx264` is accepted but writes a single frame
+and then returns `AVERROR_EOF`, leaving an audio-only file; the engine
+therefore defaults to `mpeg4`, auto-substitutes a working codec when you ask
+for a broken one, and reports the codec it actually used in `codec`.
+`render_video()` also counts decoded video frames after writing and raises
+instead of returning success if the file has no video. `libx265` also works;
+`libvpx`/`prores` fail to write a header/tag into mp4.
 
 ### `export_frame(frame, path, width=None, height=None)`
 Write one timeline frame to a PNG/JPG still.

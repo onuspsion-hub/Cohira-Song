@@ -19,6 +19,7 @@ import os
 import queue
 import threading
 import uuid
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from openshot_doc import LAYER_STEP, _new_id
@@ -220,29 +221,104 @@ class LiveAdapter:
                 data[key] = value
         return data
 
+    def _ensure_file_record(self, clip_data: Dict[str, Any], path: str) -> Optional[str]:
+        """Ensure a `files[]` record exists for `path` and return its id.
+
+        OpenShot links every clip to a file record via `clip["file_id"]`; the
+        record carries the reader JSON plus `media_type`. Missing this link
+        makes OpenShot's save path raise `KeyError: 'file_id'`.
+        """
+        try:
+            resolved = str(Path(path).expanduser().resolve())
+        except Exception:
+            resolved = str(path)
+
+        files = _project()._data.setdefault("files", [])
+        for entry in files:
+            if entry.get("path") == resolved:
+                return entry.get("id")
+
+        reader = json.loads(json.dumps(clip_data.get("reader") or {}))
+        reader["path"] = resolved
+        reader["id"] = _new_id("F")
+        reader["media_type"] = self._media_type(clip_data)
+        _updates().insert(["files"], reader)
+        return reader["id"]
+
+    @staticmethod
+    def _media_type(clip_data: Dict[str, Any]) -> str:
+        from openshot_doc import ProjectDoc
+        return ProjectDoc._media_type(clip_data)
+
     def add_clip(self, path: str = "", layer: int = LAYER_STEP, position: float = 0.0,
                  start: float = 0.0, end: Optional[float] = None, **props: Any) -> Dict[str, Any]:
         if not path:
-            return {"success": False, "result": None, "error": "add_clip requires a media path."}
+            return _err("add_clip requires a media path.")
         data = self._clip_from_doc(path, layer, position, start, end, **props)
+        file_id = self._ensure_file_record(data, path)
+        if file_id:
+            data["file_id"] = file_id
         _updates().insert(["clips"], data)
         self._bump_duration(data)
         _emit_refresh()
-        return {"success": True, "result": {
-            "id": data["id"], "layer": data["layer"], "position": data["position"],
-            "start": data["start"], "end": data["end"], "duration": data.get("duration"),
-            "name": path, "type": data.get("type"), "effects": [],
-        }, "error": None}
+        # Same shape as the headless adapter: a bare clip summary.
+        return _clip_summary(data)
 
     def sync_clip_from_doc(self, clip_id: str, doc) -> Dict[str, Any]:
         """Push a clip built in the local doc model into the live project."""
         clip = doc.find_clip(clip_id)
         if clip is None:
-            return {"success": False, "result": None, "error": f"Unknown clip {clip_id}"}
+            return _err(f"Unknown clip id {clip_id!r}")
         _updates().insert(["clips"], clip)
         self._bump_duration(clip)
         _emit_refresh()
-        return {"success": True, "result": doc._clip_summary(clip), "error": None}
+        return _clip_summary(clip)
+
+    def sync_doc_to_live(self, doc) -> Dict[str, Any]:
+        """Push a whole document snapshot into the live project as minimal diffs.
+
+        `openshot_methods._doc_op()` runs an edit on a throwaway `ProjectDoc`
+        built from the live project; this method replays only what actually
+        changed back through OpenShot's UpdateManager, so the window repaints,
+        undo/redo records the edit, and libopenshot re-applies the JSON diff.
+        """
+        live = self.get_project_json()
+        data = doc.to_project_json()
+        changes = 0
+
+        for collection in ("clips", "effects", "layers", "markers", "files"):
+            live_items = live.get(collection) or []
+            new_items = data.get(collection) or []
+            live_by_id = {item.get("id"): item for item in live_items if item.get("id")}
+            new_ids = set()
+
+            for item in new_items:
+                item_id = item.get("id")
+                if not item_id:
+                    continue
+                new_ids.add(item_id)
+                if item_id not in live_by_id:
+                    _updates().insert([collection], item)
+                    changes += 1
+                elif live_by_id[item_id] != item:
+                    _updates().update([collection, {"id": item_id}], item)
+                    changes += 1
+
+            # Anything the edit removed from the snapshot goes too.
+            for item_id in live_by_id:
+                if item_id not in new_ids:
+                    _updates().delete([collection, {"id": item_id}])
+                    changes += 1
+
+        # Keep the timeline long enough for the new content.
+        live_duration = float(live.get("duration", 0.0))
+        new_duration = float(data.get("duration", 0.0))
+        if new_duration > live_duration:
+            _updates().update_untracked(["duration"], new_duration)
+
+        if changes:
+            _emit_refresh()
+        return {"success": True, "result": {"changes": changes}, "error": None}
 
     def _bump_duration(self, clip: Dict[str, Any]) -> None:
         end = float(clip.get("position", 0.0)) + float(clip.get("end", 0.0))
@@ -260,35 +336,35 @@ class LiveAdapter:
     def get_clip(self, clip_id: str) -> Dict[str, Any]:
         clip = _find_clip(clip_id)
         if clip is None:
-            return {"success": False, "result": None, "error": f"Unknown clip id {clip_id!r}"}
+            return _err(f"Unknown clip id {clip_id!r}")
         return clip
 
     def remove_clip(self, clip_id: str) -> Dict[str, Any]:
         clip = _find_clip(clip_id)
         if clip is None:
-            return {"success": False, "result": None, "error": f"Unknown clip id {clip_id!r}"}
+            return _err(f"Unknown clip id {clip_id!r}")
         _updates().delete(["clips", {"id": clip_id}])
         _emit_refresh()
-        return {"success": True, "result": {"removed": True}, "error": None}
+        return {"removed": True}
 
     def move_clip(self, clip_id: str, layer: Optional[int] = None,
                   position: Optional[float] = None) -> Dict[str, Any]:
         clip = _find_clip(clip_id)
         if clip is None:
-            return {"success": False, "result": None, "error": f"Unknown clip id {clip_id!r}"}
+            return _err(f"Unknown clip id {clip_id!r}")
         if layer is not None:
             clip["layer"] = int(layer)
         if position is not None:
             clip["position"] = float(position)
         _updates().update(["clips", {"id": clip_id}], clip)
         _emit_refresh()
-        return {"success": True, "result": _clip_summary(clip), "error": None}
+        return _clip_summary(clip)
 
     def trim_clip(self, clip_id: str, start: Optional[float] = None,
                   end: Optional[float] = None) -> Dict[str, Any]:
         clip = _find_clip(clip_id)
         if clip is None:
-            return {"success": False, "result": None, "error": f"Unknown clip id {clip_id!r}"}
+            return _err(f"Unknown clip id {clip_id!r}")
         if start is not None:
             clip["start"] = float(start)
         if end is not None:
@@ -296,7 +372,7 @@ class LiveAdapter:
         clip["duration"] = max(1.0, float(clip.get("end", 1.0)) - float(clip.get("start", 0.0)))
         _updates().update(["clips", {"id": clip_id}], clip)
         _emit_refresh()
-        return {"success": True, "result": _clip_summary(clip), "error": None}
+        return _clip_summary(clip)
 
     # -- effects / keyframes ---------------------------------------------
 
@@ -324,8 +400,8 @@ class LiveAdapter:
         clip.setdefault("effects", []).append(effect)
         _updates().update(["clips", {"id": clip_id}], clip)
         _emit_refresh()
-        return {"success": True, "result": {"id": effect["id"], "class_name": class_name,
-                                           "name": effect.get("name")}, "error": None}
+        return {"id": effect["id"], "class_name": class_name,
+                "name": effect.get("name")}
 
     # -- playback / GUI controls ----------------------------------------
 
@@ -715,6 +791,11 @@ def _clip_summary(clip: Dict[str, Any]) -> Dict[str, Any]:
         "type": clip.get("type"),
         "effects": [e.get("class_name") for e in (clip.get("effects") or [])],
     }
+
+
+def _err(message: str) -> Dict[str, Any]:
+    """Same error shape the headless adapter returns."""
+    return {"error": message}
 
 
 def install_bridge(app, port: int):
