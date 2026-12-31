@@ -842,37 +842,20 @@ def _window_handle(win):
 
 
 def _set_flags(win, pairs):
-    """Apply several (flag, enabled) pairs to the window, IN PLACE.
+    """Apply several (flag, enabled) pairs to the window, in place.
 
-    Uses QWindow.setFlags() when a handle is available: that changes the flags
-    on the existing native window, so the window is not recreated and focus is
-    not stolen. QWidget.setWindowFlags() does recreate it (it tears down and
-    rebuilds the native window), which is why it is only the fallback here.
+    Spyder runs on PyQt5, where QWindow.setFlags() on an already-mapped window
+    is a silent no-op for decoration/stacking changes (the WM never re-maps the
+    window, so FramelessWindowHint and WindowStaysOnTopHint have no effect).
+    The widget-level QWidget.setWindowFlags() DOES take effect — it recreates
+    the native window — so we use it here.
 
-    NB: the widget and its QWindow keep SEPARATE flag sets — after a
-    QWindow.setFlags() the widget's own windowFlags() is stale. So every flag
-    change must go through here; mixing in a widget-level setWindowFlags()
-    would rebuild from the stale copy and silently drop these flags.
+    Recreating the window briefly steals focus, which is why this is NOT used
+    for rapid per-focus toggling: SONG now hides/minimizes on blur instead of
+    toggling always-on-top, so _set_flags is only called on embed/release where
+    a one-off recreation is acceptable.
     """
     from qtpy.QtWidgets import QApplication
-
-    handle = _window_handle(win)
-    if handle is not None:
-        try:
-            current_flags = handle.flags()
-            flags = current_flags
-            for flag, enabled in pairs:
-                if enabled:
-                    flags |= flag
-                else:
-                    flags &= ~flag
-            if flags == current_flags:
-                return
-            handle.setFlags(flags)
-            QApplication.processEvents()
-            return
-        except Exception:  # noqa: BLE001
-            pass  # fall through to the widget-level path
 
     current_flags = win.windowFlags()
     flags = current_flags
