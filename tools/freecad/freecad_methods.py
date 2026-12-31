@@ -1215,7 +1215,15 @@ def window_set_minimized(minimized: bool = True) -> dict:
         if minimized:
             mw.showMinimized()
         else:
+            # showNormal() alone can leave a frameless window stuck iconified on
+            # some window managers (Qt reports restored but the WM never re-maps
+            # it). Follow it with show() + raise_() to force the re-map.
             mw.showNormal()
+            mw.show()
+            try:
+                mw.raise_()
+            except Exception:
+                pass
             try:
                 mw.activateWindow()
             except Exception:

@@ -972,7 +972,15 @@ def _win_set_minimized(plugin, minimized=True):
         if minimized:
             win.showMinimized()
         else:
+            # showNormal() alone can leave a frameless window stuck iconified on
+            # some window managers. Follow it with show() + raise_() to force
+            # the native window to re-map.
             win.showNormal()
+            win.show()
+            try:
+                win.raise_()
+            except Exception:  # noqa: BLE001
+                pass
             try:
                 win.activateWindow()
             except Exception:  # noqa: BLE001

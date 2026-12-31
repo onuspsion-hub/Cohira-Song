@@ -660,10 +660,15 @@ def window_set_minimized(minimized: bool = True) -> Dict[str, Any]:
         if minimized:
             window.showMinimized()
         else:
-            if window.isMinimized():
-                window.showNormal()
-            elif not window.isVisible():
-                window.show()
+            # showNormal() alone can leave a frameless window stuck iconified on
+            # some window managers. Follow it with show() + raise_() to force
+            # the native window to re-map.
+            window.showNormal()
+            window.show()
+            try:
+                window.raise_()
+            except Exception:
+                pass
         return {"success": True, "minimized": minimized}
     except Exception as exc:
         return {"success": False, "error": str(exc)}
