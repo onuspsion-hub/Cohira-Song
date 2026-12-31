@@ -408,9 +408,7 @@ function createWindow(nativeEmbedding) {
   let _focusCooldownUntil = 0; // suppress toggles until this timestamp
   let _lastAlwaysOnTopState = true; // track last-known state to skip no-ops
   let _pendingAlwaysOnTopTimer = null; // deferred toggle waiting out the cooldown
-  let _pendingBlurTimer = null; // grace period to distinguish switching to docked tool vs other app
   let _embeddedMinimizedBySong = false; // track whether Song minimized the docked tools
-  const BLUR_GRACE_MS = 150;
 
   const _setEmbeddedVisibility = (visible) => {
     if (!nativeEmbedding || !nativeEmbedding.sendVisibilityViaBridge) return;
@@ -433,16 +431,6 @@ function createWindow(nativeEmbedding) {
           .catch(err => logger.warn({ toolId, err: err.message }, '[WM] Failed to set embedded visibility'));
       }
     });
-  };
-
-  const _anyEmbeddedWindowActive = async () => {
-    if (!nativeEmbedding || !nativeEmbedding.getWindowStateViaBridge) return false;
-    const keys = globalStore.getAllEmbeddedWindowKeys();
-    if (keys.length === 0) return false;
-    const states = await Promise.all(keys.map(toolId =>
-      nativeEmbedding.getWindowStateViaBridge(toolId).catch(() => null)
-    ));
-    return states.some(state => state && state.active === true);
   };
 
   const _applyAlwaysOnTop = (enabled) => {
@@ -492,10 +480,6 @@ function createWindow(nativeEmbedding) {
   };
 
   mainWindow.on('minimize', () => {
-    if (_pendingBlurTimer) {
-      clearTimeout(_pendingBlurTimer);
-      _pendingBlurTimer = null;
-    }
     _lastFocusState = false;
     _toggleAlwaysOnTop(false);
     _embeddedMinimizedBySong = true;
@@ -503,10 +487,6 @@ function createWindow(nativeEmbedding) {
   });
 
   mainWindow.on('hide', () => {
-    if (_pendingBlurTimer) {
-      clearTimeout(_pendingBlurTimer);
-      _pendingBlurTimer = null;
-    }
     _toggleAlwaysOnTop(false);
     _setEmbeddedVisibility(false);
   });
@@ -535,32 +515,14 @@ function createWindow(nativeEmbedding) {
   });
 
   mainWindow.on('blur', () => {
+    // Song is no longer the foreground window: drop always-on-top so the docked
+    // tool does not block whatever the user switched to. The tool toggles in
+    // place via Qt's QWindow.setFlags (no window recreation, no focus steal).
     _lastFocusState = false;
-    if (_pendingBlurTimer) clearTimeout(_pendingBlurTimer);
-    // Give a brief grace period so clicking into a docked tool (which is a
-    // separate top-level window) does not immediately drop always-on-top.
-    _pendingBlurTimer = setTimeout(async () => {
-      _pendingBlurTimer = null;
-      if (!mainWindow || mainWindow.isDestroyed()) return;
-      if (_lastFocusState) return; // focus returned during grace period
-      if (mainWindow.isMinimized() || !mainWindow.isVisible()) {
-        _toggleAlwaysOnTop(false);
-        return;
-      }
-      const toolActive = await _anyEmbeddedWindowActive();
-      if (toolActive) {
-        logger.debug('[WM] Keeping always-on-top — docked tool is active');
-        return;
-      }
-      _toggleAlwaysOnTop(false);
-    }, BLUR_GRACE_MS);
+    _toggleAlwaysOnTop(false);
   });
 
   mainWindow.on('focus', () => {
-    if (_pendingBlurTimer) {
-      clearTimeout(_pendingBlurTimer);
-      _pendingBlurTimer = null;
-    }
     if (_embeddedMinimizedBySong && !mainWindow.isMinimized() && mainWindow.isVisible() && !globalStore.isChatOnlyMode()) {
       _embeddedMinimizedBySong = false;
       lastContentPos = null;
