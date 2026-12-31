@@ -1428,6 +1428,18 @@ app.whenReady().then(async () => {
     logger.error({ err: err.message }, '[App] Failed to initialize JSON-RPC manager');
   }
 
+  // Reconcile JSON-RPC endpoints against installed tools. Services were loaded
+  // above and the endpoint store just initialized, so drop any tool endpoints
+  // orphaned by old removal paths (endpoints without a matching service).
+  try {
+    const reconciliation = await toolInstaller.reconcileToolEndpoints();
+    if (reconciliation && reconciliation.removed > 0) {
+      logger.info({ removed: reconciliation.removed, endpointsRemoved: reconciliation.endpointsRemoved }, '[App] Reconciled orphaned tool endpoints');
+    }
+  } catch (err) {
+    logger.warn({ err: err.message }, '[App] Failed to reconcile tool endpoints');
+  }
+
   // DISABLED: Auto-discovery removed - tools are now added explicitly via onboarding
   // const pluginManager = require('./pluginManager');
   // pluginManager.discoverAndRegister();

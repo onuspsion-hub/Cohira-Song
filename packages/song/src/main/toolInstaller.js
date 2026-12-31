@@ -460,6 +460,7 @@ function registerToolEndpoint(serviceRecord) {
       methods: [],
       enabled: true,
       autoConnect: true,
+      toolId
     });
 
     if (result && result.success) {
@@ -984,6 +985,75 @@ function listInstalledTools() {
   return Object.values(services).filter(svc => svc.isInstalled || svc.workingDir);
 }
 
+/**
+ * Remove JSON-RPC endpoints that belong to tools no longer installed.
+ *
+ * Tool-created endpoints carry a `toolId` (set by registerToolEndpoint). Any
+ * endpoint whose toolId has no matching service is an orphan left behind by an
+ * old removal path and is dropped. As a safety net for legacy endpoints that
+ * predate the `toolId` marker, an unmarked endpoint is also dropped when its
+ * URL points at the tool port range AND its id/name does not match any service
+ * (endpointId or toolId) — this is how the pre-existing orphans are cleaned up
+ * without touching endpoints the user configured by hand for non-tool servers.
+ *
+ * @returns {{success: boolean, removed: number, endpointsRemoved: string[]}}
+ */
+async function reconcileToolEndpoints() {
+  const jsonRpcManager = require('./jsonRpcManager');
+  const endpoints = jsonRpcManager.getAllEndpoints() || [];
+  const services = globalStore.getAllServices() || {};
+
+  const basePort = globalStore.getBasePort();
+  const maxPort = globalStore.getMaxPort();
+
+  const serviceIds = new Set(Object.keys(services));
+  for (const svc of Object.values(services)) {
+    if (svc && svc.endpointId) serviceIds.add(svc.endpointId);
+    if (svc && svc.manifest && svc.manifest.endpointId) serviceIds.add(svc.manifest.endpointId);
+  }
+
+  const portOf = url => {
+    try {
+      const u = new URL(url);
+      return Number.isFinite(Number(u.port)) ? Number(u.port) : null;
+    } catch (_) {
+      return null;
+    }
+  };
+
+  const removedIds = [];
+  for (const endpoint of endpoints) {
+    const id = endpoint && endpoint.id;
+    if (!id) continue;
+
+    let orphaned = false;
+    if (endpoint.toolId) {
+      // Explicitly tool-owned: orphaned if the tool is gone.
+      orphaned = !serviceIds.has(endpoint.toolId);
+    } else {
+      // Legacy: no toolId. Only treat as a tool endpoint if it lives in the
+      // tool port range AND its id is not a known service id.
+      const port = portOf(endpoint.url);
+      const inToolRange = port != null && port >= basePort && port <= maxPort;
+      orphaned = inToolRange && !serviceIds.has(id);
+    }
+
+    if (orphaned) {
+      try {
+        await jsonRpcManager.removeEndpoint(id);
+        removedIds.push(id);
+      } catch (err) {
+        logger.warn({ endpointId: id, err: err.message }, '[ToolInstaller] Failed to remove orphaned tool endpoint');
+      }
+    }
+  }
+
+  if (removedIds.length) {
+    logger.info({ removedIds }, '[ToolInstaller] Removed orphaned tool endpoints');
+  }
+  return { success: true, removed: removedIds.length, endpointsRemoved: removedIds };
+}
+
 module.exports = {
   validateToolDirectory,
   installTool,
@@ -1000,5 +1070,6 @@ module.exports = {
   listInstalledTools,
   registerToolMcpServers,
   unregisterToolMcpServers,
+  reconcileToolEndpoints,
   PACKAGE_EXTENSION,
 };

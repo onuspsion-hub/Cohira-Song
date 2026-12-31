@@ -146,6 +146,7 @@ class JsonRpcManager extends EventEmitter {
         methods: config.methods || [],
         enabled: config.enabled !== false,
         autoConnect: config.autoConnect !== false,
+        ...(config.toolId ? { toolId: config.toolId } : {}),
         createdAt: Date.now()
       };
 

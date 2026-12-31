@@ -435,6 +435,16 @@ class GlobalStore {
   //  PORT MANAGEMENT
   // ════════════════════════════════════════════════════════════
 
+  /** The base (lowest) port in the tool assignment range. */
+  getBasePort() {
+    return this._BASE_PORT;
+  }
+
+  /** The highest port in the tool assignment range. */
+  getMaxPort() {
+    return this._MAX_PORT;
+  }
+
   /** Get the next available port for a tool */
   getNextAvailablePort() {
     const usedPorts = new Set();
