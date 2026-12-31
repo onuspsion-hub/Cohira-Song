@@ -842,20 +842,37 @@ def _window_handle(win):
 
 
 def _set_flags(win, pairs):
-    """Apply several (flag, enabled) pairs to the window, in place.
+    """Apply several (flag, enabled) pairs to the window, IN PLACE.
 
-    Spyder runs on PyQt5, where QWindow.setFlags() on an already-mapped window
-    is a silent no-op for decoration/stacking changes (the WM never re-maps the
-    window, so FramelessWindowHint and WindowStaysOnTopHint have no effect).
-    The widget-level QWidget.setWindowFlags() DOES take effect — it recreates
-    the native window — so we use it here.
+    Uses QWindow.setFlags() when a handle is available: that changes the flags
+    on the existing native window, so the window is not recreated and focus is
+    not stolen. QWidget.setWindowFlags() does recreate it (it tears down and
+    rebuilds the native window), which is why it is only the fallback here.
 
-    Recreating the window briefly steals focus, which is why this is NOT used
-    for rapid per-focus toggling: SONG now hides/minimizes on blur instead of
-    toggling always-on-top, so _set_flags is only called on embed/release where
-    a one-off recreation is acceptable.
+    NB: the widget and its QWindow keep SEPARATE flag sets — after a
+    QWindow.setFlags() the widget's own windowFlags() is stale. So every flag
+    change must go through here; mixing in a widget-level setWindowFlags()
+    would rebuild from the stale copy and silently drop these flags.
     """
     from qtpy.QtWidgets import QApplication
+
+    handle = _window_handle(win)
+    if handle is not None:
+        try:
+            current_flags = handle.flags()
+            flags = current_flags
+            for flag, enabled in pairs:
+                if enabled:
+                    flags |= flag
+                else:
+                    flags &= ~flag
+            if flags == current_flags:
+                return
+            handle.setFlags(flags)
+            QApplication.processEvents()
+            return
+        except Exception:  # noqa: BLE001
+            pass  # fall through to the widget-level path
 
     current_flags = win.windowFlags()
     flags = current_flags
@@ -866,13 +883,8 @@ def _set_flags(win, pairs):
             flags &= ~flag
     if flags == current_flags:
         return
-    # Qt will NOT recreate the native window for setWindowFlags() on an
-    # already-visible widget — it silently ignores the change. Hide first so the
-    # flags actually take effect, then show again (which re-maps the window with
-    # the new decoration/stacking state).
-    win.hide()
-    win.setWindowFlags(flags)
-    win.show()
+    win.setWindowFlags(flags)   # recreates the native window
+    win.show()                  # ...so show it again
     QApplication.processEvents()
 
 
@@ -943,17 +955,6 @@ def _win_set_always_on_top(plugin, enabled=True):
     try:
         enabled = bool(enabled)
         _set_flags(win, [(Qt.WindowStaysOnTopHint, enabled)])
-        # Clearing the hint removes _NET_WM_STATE_ABOVE, but many window
-        # managers do not re-stack the window downward until forced; lower()/
-        # raise_() forces that re-stack so the tool actually drops below the
-        # app the user switched to.
-        try:
-            if enabled:
-                win.raise_()
-            else:
-                win.lower()
-        except Exception:  # noqa: BLE001
-            pass
         return {"success": True, "always_on_top": enabled, "via": "qt"}
     except Exception as exc:  # noqa: BLE001
         return {"success": False, "error": f"{type(exc).__name__}: {exc}"}
@@ -1008,13 +1009,7 @@ def _win_get_state(plugin):
     try:
         ox, oy, ow, oh = _outer_rect(win) or (0, 0, 0, 0)
         handle = _window_handle(win)
-        # Prefer the widget's own windowFlags(): after setWindowFlags() the
-        # QWindow handle can lag behind. Fall back to the handle only if the
-        # widget flags are unavailable.
-        wflags = win.windowFlags()
-        if not wflags and handle is not None:
-            wflags = handle.flags()
-        flags = wflags
+        flags = handle.flags() if handle is not None else win.windowFlags()
         return {
             "success": True,
             "visible": bool(win.isVisible()),
