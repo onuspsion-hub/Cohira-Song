@@ -1156,6 +1156,13 @@ def window_set_always_on_top(enabled: bool = True) -> dict:
     X11, Windows and macOS — which changes the flag on the existing native
     window: no window recreation, no focus steal. Cheap enough for SONG to
     call on every focus change.
+
+    Clearing the hint removes the _NET_WM_STATE_ABOVE property, but many
+    window managers (mutter, kwin) do NOT re-stack the window downward until
+    something forces it — so a docked tool keeps floating above other apps
+    even though always-on-top is off. Explicitly lower()/raise_() the window
+    so the WM actually re-stacks it. This is the cross-platform equivalent of
+    the WM's own re-stack-on-focus.
     """
     try:
         QtCore = _qt_core()
@@ -1167,6 +1174,13 @@ def window_set_always_on_top(enabled: bool = True) -> dict:
             return _err("No main window")
         enabled = bool(enabled)
         _set_flags(mw, [(Qt.WindowStaysOnTopHint, enabled)])
+        try:
+            if enabled:
+                mw.raise_()
+            else:
+                mw.lower()
+        except Exception:
+            pass
         return _ok({"always_on_top": enabled, "via": "qt"})
     except Exception as e:
         return _err(str(e))

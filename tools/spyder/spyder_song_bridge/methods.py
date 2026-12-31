@@ -955,6 +955,17 @@ def _win_set_always_on_top(plugin, enabled=True):
     try:
         enabled = bool(enabled)
         _set_flags(win, [(Qt.WindowStaysOnTopHint, enabled)])
+        # Clearing the hint removes _NET_WM_STATE_ABOVE, but many window
+        # managers do not re-stack the window downward until forced; lower()/
+        # raise_() forces that re-stack so the tool actually drops below the
+        # app the user switched to.
+        try:
+            if enabled:
+                win.raise_()
+            else:
+                win.lower()
+        except Exception:  # noqa: BLE001
+            pass
         return {"success": True, "always_on_top": enabled, "via": "qt"}
     except Exception as exc:  # noqa: BLE001
         return {"success": False, "error": f"{type(exc).__name__}: {exc}"}
