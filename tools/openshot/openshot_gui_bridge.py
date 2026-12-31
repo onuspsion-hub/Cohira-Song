@@ -454,44 +454,31 @@ def _frame_margins(window):
 
 
 def _set_window_flags(window, pairs) -> None:
-    """Apply several (Qt flag, enabled) pairs to the window, in place.
+    """Apply several (Qt flag, enabled) pairs to the window.
 
-    Uses the QWindow handle so the change is a single atomic flag update
-    (no hide/show cycle, no flicker, and Qt does not reset the geometry).
+    OpenShot runs on PyQt5, which silently ignores QWindow.setFlags() for
+    decoration/stacking hints (FramelessWindowHint, WindowStaysOnTopHint) on an
+    already-mapped window: the window manager is never asked to re-map, so the
+    titlebar stays and the on-top hint never takes effect. The only reliable
+    runtime way to change these flags on PyQt5 is to hide the widget, set the
+    flags (which recreates the native window), and show it again.
     """
     try:
         from PyQt5.QtWidgets import QApplication
     except Exception:
         return
-    handle = None
-    try:
-        handle = window.windowHandle()
-    except Exception:
-        handle = None
-    if handle is None:
-        try:
-            window.createWinId()
-            handle = window.windowHandle()
-        except Exception:
-            handle = None
-    if handle is not None:
-        try:
-            flags = handle.flags()
-            for flag, enabled in pairs:
-                flags = (flags | flag) if enabled else (flags & ~flag)
-            handle.setFlags(flags)
-            QApplication.processEvents()
-            return
-        except Exception:
-            pass
-    try:
-        flags = window.windowFlags()
-        for flag, enabled in pairs:
-            flags = (flags | flag) if enabled else (flags & ~flag)
-        window.setWindowFlags(flags)
-        QApplication.processEvents()
-    except Exception:
-        pass
+
+    flags = window.windowFlags()
+    for flag, enabled in pairs:
+        flags = (flags | flag) if enabled else (flags & ~flag)
+
+    was_visible = window.isVisible()
+    if was_visible:
+        window.hide()
+    window.setWindowFlags(flags)   # recreates the native window
+    if was_visible:
+        window.show()
+    QApplication.processEvents()
 
 
 def _qt_flag(name: str):
