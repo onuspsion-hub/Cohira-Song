@@ -466,6 +466,27 @@ def _build_method_descriptions() -> list:
             },
         },
         {
+            "name": "window.set_visible",
+            "description": "Show or hide the OpenShot main window.",
+            "params": {
+                "type": "object",
+                "properties": {"visible": {"type": "boolean"}},
+            },
+        },
+        {
+            "name": "window.set_minimized",
+            "description": "Minimize or restore the OpenShot main window.",
+            "params": {
+                "type": "object",
+                "properties": {"minimized": {"type": "boolean"}},
+            },
+        },
+        {
+            "name": "window.get_state",
+            "description": "Return the OpenShot main window state (visible, minimized, maximized, fullscreen, active, frameless, always_on_top).",
+            "params": {"type": "object", "properties": {}},
+        },
+        {
             "name": "window.release",
             "description": "Restore the OpenShot window to a normal decorated state (undo embed).",
             "params": {"type": "object", "properties": {}},
@@ -489,6 +510,9 @@ def serve(port: int, host: str = "127.0.0.1", marshal_to_qt: bool = False):
             ("window.set_position", _bridge.window_set_position),
             ("window.set_decorations", _bridge.window_set_decorations),
             ("window.set_always_on_top", _bridge.window_set_always_on_top),
+            ("window.set_visible", _bridge.window_set_visible),
+            ("window.set_minimized", _bridge.window_set_minimized),
+            ("window.get_state", _bridge.window_get_state),
             ("window.release", _bridge.window_release),
         ):
             server.register(_name, _fn)

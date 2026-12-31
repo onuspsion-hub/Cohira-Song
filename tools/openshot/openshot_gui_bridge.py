@@ -635,6 +635,60 @@ def window_release() -> Dict[str, Any]:
         return {"success": False, "error": str(exc)}
 
 
+def window_set_visible(visible: bool = True) -> Dict[str, Any]:
+    """Show or hide the OpenShot main window using portable Qt calls."""
+    try:
+        window = _window()
+        visible = bool(visible)
+        if visible:
+            if window.isMinimized():
+                window.showNormal()
+            else:
+                window.show()
+        else:
+            window.hide()
+        return {"success": True, "visible": visible}
+    except Exception as exc:
+        return {"success": False, "error": str(exc)}
+
+
+def window_set_minimized(minimized: bool = True) -> Dict[str, Any]:
+    """Minimize or restore the OpenShot main window using portable Qt calls."""
+    try:
+        window = _window()
+        minimized = bool(minimized)
+        if minimized:
+            window.showMinimized()
+        else:
+            if window.isMinimized():
+                window.showNormal()
+            elif not window.isVisible():
+                window.show()
+        return {"success": True, "minimized": minimized}
+    except Exception as exc:
+        return {"success": False, "error": str(exc)}
+
+
+def window_get_state() -> Dict[str, Any]:
+    """Return the OpenShot main window's portable Qt state."""
+    try:
+        from PyQt5.QtCore import Qt
+        window = _window()
+        flags = window.windowFlags()
+        return {
+            "success": True,
+            "visible": bool(window.isVisible()),
+            "minimized": bool(window.isMinimized()),
+            "maximized": bool(window.isMaximized()),
+            "fullscreen": bool(window.isFullScreen()),
+            "active": bool(window.isActiveWindow()),
+            "frameless": bool(flags & Qt.FramelessWindowHint),
+            "always_on_top": bool(flags & Qt.WindowStaysOnTopHint),
+        }
+    except Exception as exc:
+        return {"success": False, "error": str(exc)}
+
+
 def _find_clip(clip_id: str) -> Optional[Dict[str, Any]]:
     doc = _project()._data
     for clip in doc.get("clips") or []:
@@ -681,6 +735,9 @@ def install_bridge(app, port: int):
     server.register("window.set_position", window_set_position)
     server.register("window.set_decorations", window_set_decorations)
     server.register("window.set_always_on_top", window_set_always_on_top)
+    server.register("window.set_visible", window_set_visible)
+    server.register("window.set_minimized", window_set_minimized)
+    server.register("window.get_state", window_get_state)
     server.register("window.release", window_release)
     server.register("rpc.list_methods", server.list_methods)
     server.register("rpc.get_method_info", server.get_method_info)
