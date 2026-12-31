@@ -866,8 +866,13 @@ def _set_flags(win, pairs):
             flags &= ~flag
     if flags == current_flags:
         return
-    win.setWindowFlags(flags)   # recreates the native window
-    win.show()                  # ...so show it again
+    # Qt will NOT recreate the native window for setWindowFlags() on an
+    # already-visible widget — it silently ignores the change. Hide first so the
+    # flags actually take effect, then show again (which re-maps the window with
+    # the new decoration/stacking state).
+    win.hide()
+    win.setWindowFlags(flags)
+    win.show()
     QApplication.processEvents()
 
 
@@ -1003,7 +1008,13 @@ def _win_get_state(plugin):
     try:
         ox, oy, ow, oh = _outer_rect(win) or (0, 0, 0, 0)
         handle = _window_handle(win)
-        flags = handle.flags() if handle is not None else win.windowFlags()
+        # Prefer the widget's own windowFlags(): after setWindowFlags() the
+        # QWindow handle can lag behind. Fall back to the handle only if the
+        # widget flags are unavailable.
+        wflags = win.windowFlags()
+        if not wflags and handle is not None:
+            wflags = handle.flags()
+        flags = wflags
         return {
             "success": True,
             "visible": bool(win.isVisible()),
