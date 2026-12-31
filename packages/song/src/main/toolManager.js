@@ -662,6 +662,19 @@ function clearAllTools() {
     }
     
     deleteUserPluginDirectory(toolId, pluginDir);
+
+    // Remove the tool's JSON-RPC endpoint so it does not linger in
+    // jsonrpc-endpoints.json after the service is gone.
+    const endpointId = svc?.endpointId || svc?.manifest?.endpointId || toolId;
+    try {
+      if (jsonRpcManager.getEndpoint(endpointId)) {
+        jsonRpcManager.removeEndpoint(endpointId).catch(err => {
+          logger.warn({ toolId, endpointId, err: err.message }, '[ToolManager] Failed to remove tool JSON-RPC endpoint during clearAllTools');
+        });
+      }
+    } catch (err) {
+      logger.warn({ toolId, endpointId, err: err.message }, '[ToolManager] Failed to remove tool JSON-RPC endpoint during clearAllTools');
+    }
     
     // Release port before removing service
     globalStore.releasePort(toolId);

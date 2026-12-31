@@ -884,6 +884,18 @@ async function uninstallTool(toolId) {
   // Remove any MCP servers this tool declared.
   await unregisterToolMcpServers(toolId);
 
+  // Remove the tool's JSON-RPC endpoint so it does not linger in
+  // jsonrpc-endpoints.json after the service is gone.
+  const endpointId = svc.endpointId || svc.manifest?.endpointId || toolId;
+  try {
+    const jsonRpcManager = require('./jsonRpcManager');
+    if (jsonRpcManager.getEndpoint(endpointId)) {
+      await jsonRpcManager.removeEndpoint(endpointId);
+    }
+  } catch (err) {
+    logger.warn({ toolId, endpointId, err: err.message }, '[ToolInstaller] Failed to remove tool JSON-RPC endpoint');
+  }
+
   globalStore.removeService(toolId);
   stateManager.saveServices();
 
