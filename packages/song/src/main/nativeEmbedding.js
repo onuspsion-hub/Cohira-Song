@@ -232,9 +232,16 @@ async function getWindowStateViaBridge(toolId) {
   try {
     const result = await jsonRpcManager.executeTool(svc.endpointId, 'window.get_state', {});
     if (result && result.success) {
-      // Tools may return { success, result: { ... } } or { success, ... }
-      const payload = result.result?.result ?? result.result ?? result;
-      return (payload && typeof payload === 'object') ? payload : null;
+      // executeTool() stringifies the JSON-RPC result into a string, so parse
+      // it back before inspecting it.
+      let payload = result.result;
+      if (typeof payload === 'string') {
+        try { payload = JSON.parse(payload); } catch { return null; }
+      }
+      if (!payload || typeof payload !== 'object') return null;
+      // FreeCAD nests the state under `result` ({ success, result: {...} });
+      // Spyder returns it flat ({ success, visible, minimized, ... }).
+      return (payload.success && payload.result) ? payload.result : payload;
     }
     return null;
   } catch (err) {

@@ -150,6 +150,16 @@ function initToolIpc() {
     } catch (err) {
       logger.warn({ toolId, err: err.message }, '[ToolManager] Failed to unregister tool MCP servers');
     }
+
+    // Remove the tool's JSON-RPC endpoint so stale port URLs cannot survive reinstall.
+    const endpointId = svc?.endpointId || svc?.manifest?.endpointId || toolId;
+    try {
+      if (jsonRpcManager.getEndpoint(endpointId)) {
+        await jsonRpcManager.removeEndpoint(endpointId);
+      }
+    } catch (err) {
+      logger.warn({ toolId, endpointId, err: err.message }, '[ToolManager] Failed to remove tool JSON-RPC endpoint');
+    }
     
     // Get plugin directory before removing from store
     // Try plugin manager first, then fall back to service workingDir

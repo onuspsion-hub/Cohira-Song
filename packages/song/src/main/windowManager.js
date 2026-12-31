@@ -457,7 +457,17 @@ function createWindow(nativeEmbedding) {
 
   const _toggleAlwaysOnTop = (enabled) => {
     // Already in the requested state — nothing to send.
-    if (_lastAlwaysOnTopState === enabled) return;
+    if (_lastAlwaysOnTopState === enabled) {
+      // A pending deferred toggle for the opposite state is now stale. Cancel
+      // it so it cannot fire after the cooldown and re-apply the wrong state
+      // (leaving the tool stuck on top when the user switched away, or stuck
+      // off-top when the user returned).
+      if (_pendingAlwaysOnTopTimer) {
+        clearTimeout(_pendingAlwaysOnTopTimer);
+        _pendingAlwaysOnTopTimer = null;
+      }
+      return;
+    }
 
     const now = Date.now();
     const wait = _focusCooldownUntil - now;

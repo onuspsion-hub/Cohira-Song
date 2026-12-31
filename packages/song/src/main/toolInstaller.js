@@ -438,16 +438,24 @@ function registerToolEndpoint(serviceRecord) {
 
   try {
     const jsonRpcManager = require('./jsonRpcManager');
+    const expectedUrl = `http://127.0.0.1:${port}`;
     const existing = jsonRpcManager.getEndpoint(endpointId);
     if (existing) {
-      logger.info({ endpointId }, '[ToolInstaller] JSON-RPC endpoint already registered');
+      if (existing.url !== expectedUrl) {
+        logger.info({ endpointId, oldUrl: existing.url, newUrl: expectedUrl }, '[ToolInstaller] Updating JSON-RPC endpoint URL to match assigned port');
+        jsonRpcManager.updateEndpoint(endpointId, { url: expectedUrl }).catch(err => {
+          logger.warn({ endpointId, err: err.message }, '[ToolInstaller] Failed to update JSON-RPC endpoint URL');
+        });
+      } else {
+        logger.info({ endpointId }, '[ToolInstaller] JSON-RPC endpoint already registered');
+      }
       return;
     }
 
     const result = jsonRpcManager.addEndpoint({
       id: endpointId,
       name,
-      url: `http://127.0.0.1:${port}`,
+      url: expectedUrl,
       headers: {},
       methods: [],
       enabled: true,
