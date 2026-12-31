@@ -859,24 +859,30 @@ def _set_flags(win, pairs):
     handle = _window_handle(win)
     if handle is not None:
         try:
-            flags = handle.flags()
+            current_flags = handle.flags()
+            flags = current_flags
             for flag, enabled in pairs:
                 if enabled:
                     flags |= flag
                 else:
                     flags &= ~flag
+            if flags == current_flags:
+                return
             handle.setFlags(flags)
             QApplication.processEvents()
             return
         except Exception:  # noqa: BLE001
             pass  # fall through to the widget-level path
 
-    flags = win.windowFlags()
+    current_flags = win.windowFlags()
+    flags = current_flags
     for flag, enabled in pairs:
         if enabled:
             flags |= flag
         else:
             flags &= ~flag
+    if flags == current_flags:
+        return
     win.setWindowFlags(flags)   # recreates the native window
     win.show()                  # ...so show it again
     QApplication.processEvents()
@@ -893,6 +899,10 @@ def _win_set_position(plugin, x=0, y=0, width=1024, height=768):
     if win is None:
         return {"success": False, "error": "No main window"}
     try:
+        # Window managers may ignore setGeometry() while maximized, fullscreen,
+        # or minimized; normalize first so the requested bounds take effect.
+        if win.isMaximized() or win.isFullScreen() or win.isMinimized():
+            win.showNormal()
         # _apply_bounds already converges on the OUTER rect, compensating for
         # whatever frame is on. Do NOT pre-compensate here as well: adding the
         # frame margins before it made the window land a titlebar too low.
@@ -951,6 +961,69 @@ def _win_set_always_on_top(plugin, enabled=True):
 
 
 
+def _win_set_visible(plugin, visible=True):
+    """Show or hide the Spyder main window using portable Qt calls."""
+    win = _main_window(plugin)
+    if win is None:
+        return {"success": False, "error": "No main window"}
+    try:
+        visible = bool(visible)
+        if visible:
+            if win.isMinimized():
+                win.showNormal()
+            else:
+                win.show()
+        else:
+            win.hide()
+        return {"success": True, "visible": visible}
+    except Exception as exc:  # noqa: BLE001
+        return {"success": False, "error": f"{type(exc).__name__}: {exc}"}
+
+
+def _win_set_minimized(plugin, minimized=True):
+    """Minimize or restore the Spyder main window using portable Qt calls."""
+    win = _main_window(plugin)
+    if win is None:
+        return {"success": False, "error": "No main window"}
+    try:
+        minimized = bool(minimized)
+        if minimized:
+            win.showMinimized()
+        else:
+            if win.isMinimized():
+                win.showNormal()
+            elif not win.isVisible():
+                win.show()
+        return {"success": True, "minimized": minimized}
+    except Exception as exc:  # noqa: BLE001
+        return {"success": False, "error": f"{type(exc).__name__}: {exc}"}
+
+
+def _win_get_state(plugin):
+    """Return the Spyder main window's portable Qt state."""
+    from qtpy.QtCore import Qt
+    win = _main_window(plugin)
+    if win is None:
+        return {"success": False, "error": "No main window"}
+    try:
+        ox, oy, ow, oh = _outer_rect(win) or (0, 0, 0, 0)
+        handle = _window_handle(win)
+        flags = handle.flags() if handle is not None else win.windowFlags()
+        return {
+            "success": True,
+            "visible": bool(win.isVisible()),
+            "minimized": bool(win.isMinimized()),
+            "maximized": bool(win.isMaximized()),
+            "fullscreen": bool(win.isFullScreen()),
+            "active": bool(win.isActiveWindow()),
+            "frameless": bool(flags & Qt.FramelessWindowHint),
+            "always_on_top": bool(flags & Qt.WindowStaysOnTopHint),
+            "geometry": {"x": ox, "y": oy, "width": ow, "height": oh},
+        }
+    except Exception as exc:  # noqa: BLE001
+        return {"success": False, "error": f"{type(exc).__name__}: {exc}"}
+
+
 def _win_embed(plugin, x=0, y=0, width=1024, height=768,
                frameless=True, alwaysOnTop=True):
     """Configure the window for SONG panel embedding.
@@ -965,6 +1038,8 @@ def _win_embed(plugin, x=0, y=0, width=1024, height=768,
     if win is None:
         return {"success": False, "error": "No main window"}
     try:
+        if win.isMaximized() or win.isFullScreen() or win.isMinimized():
+            win.showNormal()
         # 1. Frame + stacking together, in place (no window recreation).
         _set_flags(win, [(Qt.FramelessWindowHint, bool(frameless)),
                          (Qt.WindowStaysOnTopHint, bool(alwaysOnTop))])
@@ -1008,8 +1083,6 @@ def _win_release(plugin):
         return {"success": True, "released": True}
     except Exception as exc:  # noqa: BLE001
         return {"success": False, "error": f"{type(exc).__name__}: {exc}"}
-
-
 
 
 # ---------------------------------------------------------------------------
@@ -1056,8 +1129,11 @@ _ACTIONS: Dict[str, Any] = {
     "window_embed": _win_embed,
     "window_set_position": _win_set_position,
     "window_get_geometry": _win_get_geometry,
+    "window_get_state": _win_get_state,
     "window_set_decorations": _win_set_decorations,
     "window_set_always_on_top": _win_set_always_on_top,
+    "window_set_visible": _win_set_visible,
+    "window_set_minimized": _win_set_minimized,
     "window_release": _win_release,
 }
 
@@ -1166,6 +1242,32 @@ def build_method_table(plugin):
                     },
                 },
                 {
+                    "name": "window.set_visible",
+                    "description": "Show or hide the Spyder main window.",
+                    "params": {
+                        "type": "object",
+                        "properties": {"visible": {"type": "boolean"}},
+                    },
+                },
+                {
+                    "name": "window.set_minimized",
+                    "description": "Minimize or restore the Spyder main window.",
+                    "params": {
+                        "type": "object",
+                        "properties": {"minimized": {"type": "boolean"}},
+                    },
+                },
+                {
+                    "name": "window.get_state",
+                    "description": "Return the Spyder main window state (visible, minimized, maximized, fullscreen, active, frameless, always_on_top, geometry).",
+                    "params": {"type": "object", "properties": {}},
+                },
+                {
+                    "name": "window.get_geometry",
+                    "description": "Return the Spyder main window outer rect.",
+                    "params": {"type": "object", "properties": {}},
+                },
+                {
                     "name": "window.release",
                     "description": "Undo embedding: restore decorations and normal stacking.",
                     "params": {"type": "object", "properties": {}},
@@ -1180,15 +1282,21 @@ def build_method_table(plugin):
         "rpc.list_methods": lambda: [
             "rpc.ping", "rpc.discover", "rpc.list_methods",
             "spyder.execute", "spyder.list_actions",
-            "window.embed", "window.set_position", "window.set_decorations",
-            "window.set_always_on_top", "window.release",
+            "window.embed", "window.get_geometry", "window.get_state",
+            "window.set_position", "window.set_decorations",
+            "window.set_always_on_top", "window.set_visible",
+            "window.set_minimized", "window.release",
         ],
         "spyder.execute": _execute,
         "spyder.list_actions": _list_actions,
         # Window control (used by SONG's native embedding bridge)
         "window.embed": lambda **kw: _win_embed(plugin, **kw),
+        "window.get_geometry": lambda: _win_get_geometry(plugin),
+        "window.get_state": lambda: _win_get_state(plugin),
         "window.set_position": lambda **kw: _win_set_position(plugin, **kw),
         "window.set_decorations": lambda **kw: _win_set_decorations(plugin, **kw),
         "window.set_always_on_top": lambda **kw: _win_set_always_on_top(plugin, **kw),
-        "window.release": lambda **kw: _win_release(plugin, **kw),
+        "window.set_visible": lambda **kw: _win_set_visible(plugin, **kw),
+        "window.set_minimized": lambda **kw: _win_set_minimized(plugin, **kw),
+        "window.release": lambda **kw: _win_release(plugin),
     }

@@ -96,10 +96,12 @@ ipcMain.handle('get-active-tool-info', () => {
     // ── Per-tab active tool (Phase 1) ─────────────────────────────────────
     // Bind the external tool to the workspace it was active on, so switching
     // tabs stashes the leaving tab's tool and restores the entering tab's.
+    let outgoingToolId = null;
     if (previousWorkspaceId && previousWorkspaceId !== workspaceId) {
       const outgoingTool = globalStore.getActiveTool();
+      outgoingToolId = outgoingTool ? outgoingTool.toolId : null;
       workspaces.updateWorkspace(previousWorkspaceId, {
-        activeToolId: outgoingTool ? outgoingTool.toolId : null
+        activeToolId: outgoingToolId
       });
     }
 
@@ -109,6 +111,15 @@ ipcMain.handle('get-active-tool-info', () => {
     if (workspaceId && workspaceId !== previousWorkspaceId) {
       const ws = workspaces.getWorkspace(workspaceId);
       const toolId = ws && ws.activeToolId;
+
+      // Hide outgoing tab's embedded native window so it does not float over
+      // the newly selected tab.
+      if (outgoingToolId && outgoingToolId !== toolId && globalStore.getEmbeddedWindow(outgoingToolId)) {
+        nativeEmbedding.sendVisibilityViaBridge(outgoingToolId, false).catch(err => {
+          logger.warn({ toolId: outgoingToolId, err: err.message }, '[IPC Commands] Failed to hide outgoing native tool');
+        });
+      }
+
       if (toolId) {
         const svc = globalStore.getService(toolId);
         if (svc) {
@@ -123,6 +134,20 @@ ipcMain.handle('get-active-tool-info', () => {
             uiUrl: svc.uiUrl ?? null,
             mirrorUrl: svc.mirrorUrl ?? null
           });
+
+          // If the entering tab's native tool is already embedded, show it
+          // again and re-sync its bounds (unless chat-only mode is active).
+          if (globalStore.getEmbeddedWindow(toolId) && !globalStore.isChatOnlyMode()) {
+            nativeEmbedding.sendVisibilityViaBridge(toolId, true).catch(err => {
+              logger.warn({ toolId, err: err.message }, '[IPC Commands] Failed to show incoming native tool');
+            });
+            const bounds = globalStore.getLastPanelBounds(toolId);
+            if (bounds) {
+              nativeEmbedding.repositionEmbedded(toolId, bounds, { skipFocus: true }).catch(err => {
+                logger.warn({ toolId, err: err.message }, '[IPC Commands] Failed to reposition incoming native tool');
+              });
+            }
+          }
         } else {
           // Tool no longer registered (uninstalled/removed): clear it.
           ipcSync.setActiveTool(null);

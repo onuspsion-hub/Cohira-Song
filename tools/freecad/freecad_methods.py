@@ -975,10 +975,41 @@ def window_get_geometry() -> dict:
         return _err(str(e))
 
 
+def _qt_core():
+    """Import QtCore using the shared cross-version fallback order."""
+    try:
+        from freecad_http_server import import_qt_core
+        return import_qt_core()
+    except Exception:
+        for mod_name in ("qtpy.QtCore", "PySide6.QtCore", "PySide2.QtCore", "PySide.QtCore"):
+            try:
+                return __import__(mod_name, fromlist=["QtCore"])
+            except Exception:
+                continue
+        return None
+
+
+def _qt_widgets():
+    """Import QtWidgets using the shared cross-version fallback order."""
+    try:
+        from freecad_http_server import import_qt_widgets
+        return import_qt_widgets()
+    except Exception:
+        for mod_name in ("qtpy.QtWidgets", "PySide6.QtWidgets", "PySide2.QtWidgets", "PySide.QtWidgets"):
+            try:
+                return __import__(mod_name, fromlist=["QtWidgets"])
+            except Exception:
+                continue
+        return None
+
+
 def _is_frameless(mw) -> bool:
     """True if the window currently has no frame (titlebar / borders)."""
     try:
-        from qtpy.QtCore import Qt
+        QtCore = _qt_core()
+        if QtCore is None:
+            return False
+        Qt = QtCore.Qt
         handle = mw.windowHandle()
         if handle is not None and bool(handle.flags() & Qt.FramelessWindowHint):
             return True
@@ -1028,6 +1059,10 @@ def window_set_position(x: int = 0, y: int = 0, width: int = 1024, height: int =
         mw = Gui.getMainWindow()
         if mw is None:
             return _err("No main window")
+        # Window managers may ignore setGeometry() while maximized, fullscreen,
+        # or minimized; normalize first so the requested bounds take effect.
+        if mw.isMaximized() or mw.isFullScreen() or mw.isMinimized():
+            mw.showNormal()
         tx, ty = int(x), int(y)
         tw, th = max(1, int(width)), max(1, int(height))
         # setGeometry() sets the CLIENT rect, so while the titlebar is on the
@@ -1045,7 +1080,10 @@ def window_set_position(x: int = 0, y: int = 0, width: int = 1024, height: int =
 def window_set_decorations(hidden: bool = False) -> dict:
     """Show or hide window decorations (title bar, borders), in place."""
     try:
-        from qtpy.QtCore import Qt
+        QtCore = _qt_core()
+        if QtCore is None:
+            return _err("Qt bindings unavailable")
+        Qt = QtCore.Qt
         mw = Gui.getMainWindow()
         if mw is None:
             return _err("No main window")
@@ -1069,8 +1107,8 @@ def window_set_decorations(hidden: bool = False) -> dict:
 
 def _set_flags(mw, pairs) -> None:
     """Apply several (flag, enabled) pairs to the FreeCAD window, in place."""
-    from qtpy.QtCore import Qt
-    from qtpy.QtWidgets import QApplication
+    QtWidgets = _qt_widgets()
+    QApplication = QtWidgets.QApplication if QtWidgets is not None else None
 
     handle = None
     try:
@@ -1086,21 +1124,29 @@ def _set_flags(mw, pairs) -> None:
 
     if handle is not None:
         try:
-            flags = handle.flags()
+            current_flags = handle.flags()
+            flags = current_flags
             for flag, enabled in pairs:
                 flags = (flags | flag) if enabled else (flags & ~flag)
+            if flags == current_flags:
+                return
             handle.setFlags(flags)
-            QApplication.processEvents()
+            if QApplication is not None:
+                QApplication.processEvents()
             return
         except Exception:
             pass  # fall through to the widget-level path
 
-    flags = mw.windowFlags()
+    current_flags = mw.windowFlags()
+    flags = current_flags
     for flag, enabled in pairs:
         flags = (flags | flag) if enabled else (flags & ~flag)
+    if flags == current_flags:
+        return
     mw.setWindowFlags(flags)   # recreates the native window
     mw.show()
-    QApplication.processEvents()
+    if QApplication is not None:
+        QApplication.processEvents()
 
 
 def window_set_always_on_top(enabled: bool = True) -> dict:
@@ -1112,7 +1158,10 @@ def window_set_always_on_top(enabled: bool = True) -> dict:
     call on every focus change.
     """
     try:
-        from qtpy.QtCore import Qt
+        QtCore = _qt_core()
+        if QtCore is None:
+            return _err("Qt bindings unavailable")
+        Qt = QtCore.Qt
         mw = Gui.getMainWindow()
         if mw is None:
             return _err("No main window")
@@ -1122,6 +1171,71 @@ def window_set_always_on_top(enabled: bool = True) -> dict:
     except Exception as e:
         return _err(str(e))
 
+
+def window_set_visible(visible: bool = True) -> dict:
+    """Show or hide the FreeCAD main window using portable Qt calls."""
+    try:
+        mw = Gui.getMainWindow()
+        if mw is None:
+            return _err("No main window")
+        visible = bool(visible)
+        if visible:
+            if mw.isMinimized():
+                mw.showNormal()
+            else:
+                mw.show()
+        else:
+            mw.hide()
+        return _ok({"visible": visible})
+    except Exception as e:
+        return _err(str(e))
+
+
+def window_set_minimized(minimized: bool = True) -> dict:
+    """Minimize or restore the FreeCAD main window using portable Qt calls."""
+    try:
+        mw = Gui.getMainWindow()
+        if mw is None:
+            return _err("No main window")
+        minimized = bool(minimized)
+        if minimized:
+            mw.showMinimized()
+        else:
+            if mw.isMinimized():
+                mw.showNormal()
+            elif not mw.isVisible():
+                mw.show()
+        return _ok({"minimized": minimized})
+    except Exception as e:
+        return _err(str(e))
+
+
+def window_get_state() -> dict:
+    """Return the FreeCAD main window's portable Qt state."""
+    try:
+        QtCore = _qt_core()
+        mw = Gui.getMainWindow()
+        if mw is None:
+            return _err("No main window")
+        ox, oy, ow, oh = _outer_rect(mw) or (0, 0, 0, 0)
+        always_on_top = False
+        if QtCore is not None:
+            Qt = QtCore.Qt
+            handle = mw.windowHandle()
+            flags = handle.flags() if handle is not None else mw.windowFlags()
+            always_on_top = bool(flags & Qt.WindowStaysOnTopHint)
+        return _ok({
+            "visible": bool(mw.isVisible()),
+            "minimized": bool(mw.isMinimized()),
+            "maximized": bool(mw.isMaximized()),
+            "fullscreen": bool(mw.isFullScreen()),
+            "active": bool(mw.isActiveWindow()),
+            "frameless": _is_frameless(mw),
+            "always_on_top": always_on_top,
+            "geometry": {"x": ox, "y": oy, "width": ow, "height": oh},
+        })
+    except Exception as e:
+        return _err(str(e))
 
 
 def window_embed(x: int = 0, y: int = 0, width: int = 1024, height: int = 768,
@@ -1138,12 +1252,19 @@ def window_embed(x: int = 0, y: int = 0, width: int = 1024, height: int = 768,
         "frameless": frameless, "alwaysOnTop": alwaysOnTop,
     }}
     try:
-        from qtpy.QtCore import Qt
+        QtCore = _qt_core()
+        if QtCore is None:
+            return _err("Qt bindings unavailable")
+        Qt = QtCore.Qt
         mw = Gui.getMainWindow()
         if mw is None:
             return _err("No main window")
+        if mw.isMaximized() or mw.isFullScreen() or mw.isMinimized():
+            mw.showNormal()
         _set_flags(mw, [(Qt.FramelessWindowHint, bool(frameless)),
                         (Qt.WindowStaysOnTopHint, bool(alwaysOnTop))])
+        if not mw.isVisible():
+            mw.show()
     except Exception as e:
         result["flags_error"] = str(e)
     pos = window_set_position(x, y, width, height)
@@ -1155,12 +1276,17 @@ def window_embed(x: int = 0, y: int = 0, width: int = 1024, height: int = 768,
 def window_release() -> dict:
     """Restore the window to normal state (undo embed), in one flag change."""
     try:
-        from qtpy.QtCore import Qt
+        QtCore = _qt_core()
+        if QtCore is None:
+            return _err("Qt bindings unavailable")
+        Qt = QtCore.Qt
         mw = Gui.getMainWindow()
         if mw is None:
             return _err("No main window")
         _set_flags(mw, [(Qt.FramelessWindowHint, False),
                         (Qt.WindowStaysOnTopHint, False)])
+        if not mw.isVisible():
+            mw.show()
         return _ok({"released": True})
     except Exception as e:
         return _err(str(e))
@@ -1293,23 +1419,7 @@ def get_all_methods():
         "freecad.fit_view": fit_view,
         "freecad.set_view": set_view,
         "freecad.screenshot": screenshot,
-        "freecad.set_visibility": set_visibility,
-        # Import/Export
-        "freecad.export_step": export_step,
-        "freecad.export_stl": export_stl,
-        "freecad.import_step": import_step,
-        "freecad.import_stl": import_stl,
-        # Measurement
-        "freecad.measure_distance": measure_distance,
-        "freecad.get_bounding_box": get_bounding_box,
-        # Workbench switching
-        "freecad.activate_workbench": activate_workbench,
-        "freecad.list_workbenches": list_workbenches,
-        # Window control
-        "freecad.window.get_geometry": window_get_geometry,
-        "freecad.window.set_position": window_set_position,
-        "freecad.window.set_decorations": window_set_decorations,
-        "freecad.window.set_always_on_top": window_set_always_on_top,
+        "freecad.set_visset_minimized": window_set_minimized,
         "freecad.window.embed": window_embed,
         "freecad.window.release": window_release,
     }
@@ -1333,9 +1443,13 @@ def get_public_methods():
         "freecad.list_jobs": list_jobs,
         "freecad.cancel_job": cancel_job,
         # Window control (used by SONG's native embedding bridge)
+        "window.get_geometry": window_get_geometry,
+        "window.get_state": window_get_state,
         "window.set_position": window_set_position,
         "window.set_decorations": window_set_decorations,
         "window.set_always_on_top": window_set_always_on_top,
+        "window.set_visible": window_set_visible,
+        "window.set_minimized": window_set_minimized,
         "window.embed": window_embed,
         "window.release": window_release,
     }

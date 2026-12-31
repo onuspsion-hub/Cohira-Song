@@ -844,6 +844,14 @@ function registerWorkspaceHandlers() {
     };
 
     if (enabled) {
+      // Hide all embedded native tool windows so they do not stay floating
+      // frameless while repositioning is suppressed.
+      globalStore.getAllEmbeddedWindowKeys().forEach(toolId => {
+        nativeEmbedding.sendVisibilityViaBridge(toolId, false).catch(err => {
+          logger.warn({ toolId, err: err.message }, '[App] Failed to hide embedded tool for chat-only mode');
+        });
+      });
+
       // Store current bounds for restore
       const currentBounds = win.getBounds();
       const wasMaximized = win.isMaximized();
@@ -884,6 +892,31 @@ function registerWorkspaceHandlers() {
       _preChatOnlyWasMaximized = false;
       win.setMinimumSize(800, 600);
       win.setAlwaysOnTop(false);
+
+      // Show embedded native windows again and re-sync bounds once restored.
+      setTimeout(() => {
+        if (win.isDestroyed() || globalStore.isChatOnlyMode()) return;
+        const contentPos = win.getContentBounds();
+        globalStore.getAllEmbeddedWindowKeys().forEach(toolId => {
+          nativeEmbedding.sendVisibilityViaBridge(toolId, true).catch(err => {
+            logger.warn({ toolId, err: err.message }, '[App] Failed to restore embedded tool after chat-only mode');
+          });
+          const relBounds = globalStore.getLastRelBounds(toolId);
+          const screenBounds = relBounds
+            ? {
+                x: relBounds.x + contentPos.x,
+                y: relBounds.y + contentPos.y,
+                width: relBounds.width,
+                height: relBounds.height
+              }
+            : globalStore.getLastPanelBounds(toolId);
+          if (screenBounds) {
+            nativeEmbedding.repositionEmbedded(toolId, screenBounds, { skipFocus: true }).catch(err => {
+              logger.warn({ toolId, err: err.message }, '[App] Failed to reposition embedded tool after chat-only mode');
+            });
+          }
+        });
+      }, wasMaximized ? 250 : 100);
     }
     return { success: true };
   });

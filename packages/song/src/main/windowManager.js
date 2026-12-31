@@ -317,6 +317,12 @@ function createWindow(nativeEmbedding) {
   
   const repositionEmbedded = (reason) => {
     if (!mainWindow || mainWindow.isDestroyed()) return;
+
+    // Skip repositioning while minimized or hidden
+    if (mainWindow.isMinimized() || !mainWindow.isVisible()) {
+      logger.debug({ reason }, '[WM] Skipping reposition — main window minimized or hidden');
+      return;
+    }
     
     // Suppress all bridge window repositioning when chat-only mode is active
     if (globalStore.isChatOnlyMode()) {
@@ -327,14 +333,20 @@ function createWindow(nativeEmbedding) {
     // Debounce rapid move/resize events
     if (repositionTimeout) clearTimeout(repositionTimeout);
     repositionTimeout = setTimeout(() => {
+      if (!mainWindow || mainWindow.isDestroyed() || mainWindow.isMinimized() || !mainWindow.isVisible()) {
+        return;
+      }
       const contentPos = mainWindow.getContentBounds();
       
-      // Skip if position hasn't changed significantly
+      // Skip if position and size haven't changed significantly
       if (lastContentPos) {
         const dx = Math.abs(contentPos.x - lastContentPos.x);
         const dy = Math.abs(contentPos.y - lastContentPos.y);
-        if (dx < POSITION_THRESHOLD && dy < POSITION_THRESHOLD) {
-          return; // Skip minor position adjustments
+        const dw = Math.abs(contentPos.width - lastContentPos.width);
+        const dh = Math.abs(contentPos.height - lastContentPos.height);
+        if (dx < POSITION_THRESHOLD && dy < POSITION_THRESHOLD &&
+            dw < POSITION_THRESHOLD && dh < POSITION_THRESHOLD) {
+          return; // Skip minor adjustments
         }
       }
       lastContentPos = contentPos;
@@ -396,6 +408,42 @@ function createWindow(nativeEmbedding) {
   let _focusCooldownUntil = 0; // suppress toggles until this timestamp
   let _lastAlwaysOnTopState = true; // track last-known state to skip no-ops
   let _pendingAlwaysOnTopTimer = null; // deferred toggle waiting out the cooldown
+  let _pendingBlurTimer = null; // grace period to distinguish switching to docked tool vs other app
+  let _embeddedMinimizedBySong = false; // track whether Song minimized the docked tools
+  const BLUR_GRACE_MS = 150;
+
+  const _setEmbeddedVisibility = (visible) => {
+    if (!nativeEmbedding || !nativeEmbedding.sendVisibilityViaBridge) return;
+    const keys = globalStore.getAllEmbeddedWindowKeys();
+    keys.forEach(toolId => {
+      nativeEmbedding.sendVisibilityViaBridge(toolId, visible)
+        .catch(err => logger.warn({ toolId, err: err.message }, '[WM] Failed to set embedded visibility'));
+    });
+  };
+
+  const _setEmbeddedMinimized = (minimized) => {
+    if (!nativeEmbedding) return;
+    const keys = globalStore.getAllEmbeddedWindowKeys();
+    keys.forEach(toolId => {
+      if (nativeEmbedding.sendMinimizedViaBridge) {
+        nativeEmbedding.sendMinimizedViaBridge(toolId, minimized)
+          .catch(err => logger.warn({ toolId, err: err.message }, '[WM] Failed to set embedded minimized state'));
+      } else if (nativeEmbedding.sendVisibilityViaBridge) {
+        nativeEmbedding.sendVisibilityViaBridge(toolId, !minimized)
+          .catch(err => logger.warn({ toolId, err: err.message }, '[WM] Failed to set embedded visibility'));
+      }
+    });
+  };
+
+  const _anyEmbeddedWindowActive = async () => {
+    if (!nativeEmbedding || !nativeEmbedding.getWindowStateViaBridge) return false;
+    const keys = globalStore.getAllEmbeddedWindowKeys();
+    if (keys.length === 0) return false;
+    const states = await Promise.all(keys.map(toolId =>
+      nativeEmbedding.getWindowStateViaBridge(toolId).catch(() => null)
+    ));
+    return states.some(state => state && state.active === true);
+  };
 
   const _applyAlwaysOnTop = (enabled) => {
     const keys = globalStore.getAllEmbeddedWindowKeys();
@@ -433,16 +481,82 @@ function createWindow(nativeEmbedding) {
     _applyAlwaysOnTop(enabled);
   };
 
+  mainWindow.on('minimize', () => {
+    if (_pendingBlurTimer) {
+      clearTimeout(_pendingBlurTimer);
+      _pendingBlurTimer = null;
+    }
+    _lastFocusState = false;
+    _toggleAlwaysOnTop(false);
+    _embeddedMinimizedBySong = true;
+    _setEmbeddedMinimized(true);
+  });
+
+  mainWindow.on('hide', () => {
+    if (_pendingBlurTimer) {
+      clearTimeout(_pendingBlurTimer);
+      _pendingBlurTimer = null;
+    }
+    _toggleAlwaysOnTop(false);
+    _setEmbeddedVisibility(false);
+  });
+
+  mainWindow.on('restore', () => {
+    if (globalStore.isChatOnlyMode()) return;
+    lastContentPos = null; // force next reposition
+    _embeddedMinimizedBySong = false;
+    _setEmbeddedMinimized(false);
+    _lastFocusState = true;
+    _toggleAlwaysOnTop(true);
+    setTimeout(() => repositionEmbedded('restore'), 150);
+  });
+
+  mainWindow.on('show', () => {
+    if (!mainWindow || mainWindow.isDestroyed() || mainWindow.isMinimized()) return;
+    if (globalStore.isChatOnlyMode()) return;
+    lastContentPos = null; // force next reposition
+    if (_embeddedMinimizedBySong) {
+      _embeddedMinimizedBySong = false;
+      _setEmbeddedMinimized(false);
+    } else {
+      _setEmbeddedVisibility(true);
+    }
+    setTimeout(() => repositionEmbedded('show'), 150);
+  });
+
   mainWindow.on('blur', () => {
     _lastFocusState = false;
-    // Song is no longer the foreground window: drop always-on-top so the tool
-    // does not block whatever the user switched to. Tools toggle this in place
-    // (EWMH) rather than via Qt's setWindowFlags, so this no longer recreates
-    // the native window or steals focus.
-    _toggleAlwaysOnTop(false);
+    if (_pendingBlurTimer) clearTimeout(_pendingBlurTimer);
+    // Give a brief grace period so clicking into a docked tool (which is a
+    // separate top-level window) does not immediately drop always-on-top.
+    _pendingBlurTimer = setTimeout(async () => {
+      _pendingBlurTimer = null;
+      if (!mainWindow || mainWindow.isDestroyed()) return;
+      if (_lastFocusState) return; // focus returned during grace period
+      if (mainWindow.isMinimized() || !mainWindow.isVisible()) {
+        _toggleAlwaysOnTop(false);
+        return;
+      }
+      const toolActive = await _anyEmbeddedWindowActive();
+      if (toolActive) {
+        logger.debug('[WM] Keeping always-on-top — docked tool is active');
+        return;
+      }
+      _toggleAlwaysOnTop(false);
+    }, BLUR_GRACE_MS);
   });
 
   mainWindow.on('focus', () => {
+    if (_pendingBlurTimer) {
+      clearTimeout(_pendingBlurTimer);
+      _pendingBlurTimer = null;
+    }
+    if (_embeddedMinimizedBySong && !mainWindow.isMinimized() && mainWindow.isVisible() && !globalStore.isChatOnlyMode()) {
+      _embeddedMinimizedBySong = false;
+      lastContentPos = null;
+      _setEmbeddedMinimized(false);
+      setTimeout(() => repositionEmbedded('restore-focus'), 150);
+    }
     if (_lastFocusState === true) return; // already focused, skip
     _lastFocusState = true;
     _toggleAlwaysOnTop(true);

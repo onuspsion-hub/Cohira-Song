@@ -20,7 +20,7 @@ if _addon_dir not in sys.path:
     sys.path.insert(0, _addon_dir)
 
 from freecad_methods import get_public_methods, _drain_jobs
-from freecad_http_server import start_in_freecad
+from freecad_http_server import start_in_freecad, import_qt_core
 
 # ── Globals ──
 _server = None
@@ -45,14 +45,12 @@ def _start_server():
 
     # Start the async job drain timer (runs queued jobs on the Qt main thread).
     if _job_timer is None:
-        try:
-            from PySide import QtCore
-        except Exception:
-            from PySide2 import QtCore
-        _job_timer = QtCore.QTimer()
-        _job_timer.setInterval(100)
-        _job_timer.timeout.connect(_drain_jobs)
-        _job_timer.start()
+        QtCore = import_qt_core()
+        if QtCore is not None:
+            _job_timer = QtCore.QTimer()
+            _job_timer.setInterval(100)
+            _job_timer.timeout.connect(_drain_jobs)
+            _job_timer.start()
     return _server
 
 
@@ -95,6 +93,11 @@ class SongWorkbench(Gui.Workbench):
                 mw.showFullScreen()
             elif state == "minimized":
                 mw.showMinimized()
+            elif state == "no-focus":
+                QtCore = import_qt_core()
+                if QtCore is not None:
+                    mw.setAttribute(QtCore.Qt.WA_ShowWithoutActivating, True)
+                mw.show()
             elif state == "normal":
                 mw.showNormal()
         except Exception as e:

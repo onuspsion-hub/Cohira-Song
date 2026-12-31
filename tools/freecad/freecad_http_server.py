@@ -141,6 +141,32 @@ ERR_INTERNAL_ERROR = -32603
 ERR_SERVER_ERROR = -32000
 
 
+def import_qt_core():
+    """Import QtCore using a consistent cross-version fallback order.
+
+    Tries qtpy, PySide6, PySide2, and PySide (FreeCAD 0.20/0.21/1.x).
+    Returns the QtCore module, or None if unavailable.
+    """
+    for mod_name in ("qtpy.QtCore", "PySide6.QtCore", "PySide2.QtCore", "PySide.QtCore"):
+        try:
+            module = __import__(mod_name, fromlist=["QtCore"])
+            return module
+        except Exception:
+            continue
+    return None
+
+
+def import_qt_widgets():
+    """Import QtWidgets using a consistent cross-version fallback order."""
+    for mod_name in ("qtpy.QtWidgets", "PySide6.QtWidgets", "PySide2.QtWidgets", "PySide.QtWidgets"):
+        try:
+            module = __import__(mod_name, fromlist=["QtWidgets"])
+            return module
+        except Exception:
+            continue
+    return None
+
+
 class FreeCADHTTPJSONRPCServer:
     """HTTP JSON-RPC 2.0 server for FreeCAD.
 
@@ -166,15 +192,7 @@ class FreeCADHTTPJSONRPCServer:
         # Live WebSocket connections (server→client push).
         self._ws_connections = set()
         self._ws_lock = threading.Lock()
-        try:
-            from PySide import QtCore  # noqa: F401
-            self._qt_available = True
-        except Exception:
-            try:
-                from PySide2 import QtCore  # noqa: F401
-                self._qt_available = True
-            except Exception:
-                self._qt_available = False
+        self._qt_available = import_qt_core() is not None
 
     def broadcast(self, message: dict):
         """Push a JSON message to every connected WebSocket client."""
@@ -211,12 +229,11 @@ class FreeCADHTTPJSONRPCServer:
         """Register the Qt main-thread drain timer (idempotent)."""
         if self._qt_timer is not None or not self._qt_available:
             return
-        try:
-            from PySide import QtCore
-        except Exception:
-            from PySide2 import QtCore
+        QtCore = import_qt_core()
+        if QtCore is None:
+            return
         self._qt_timer = QtCore.QTimer()
-        self._qt_timer.setInterval(50)
+        self._qt_timer.setInterval(16)
         self._qt_timer.timeout.connect(self._drain_pending)
         self._qt_timer.start()
 

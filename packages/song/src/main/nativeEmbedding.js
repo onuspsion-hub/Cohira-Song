@@ -129,6 +129,120 @@ async function sendAlwaysOnTopViaBridge(toolId, enabled) {
   }
 }
 
+/**
+ * Show or hide an embedded tool window via JSON-RPC (optional capability).
+ * Calls `window.set_visible` for native tools, or `window:setVisible` for Electron tools.
+ * Tools that do not implement this method are ignored gracefully.
+ */
+async function sendVisibilityViaBridge(toolId, visible) {
+  const svc = globalStore.getService(toolId);
+  if (!svc || !svc.endpointId) {
+    return false;
+  }
+
+  const windowType = svc.manifest?.windowType || 'native';
+  if (windowType === 'electron') {
+    const res = await electronBridge.sendWindowCommand(toolId, 'window:setVisible', { visible: !!visible }, 3000);
+    return !!res?.success;
+  }
+
+  try {
+    const result = await jsonRpcManager.executeTool(svc.endpointId, 'window.set_visible', {
+      visible: !!visible
+    });
+    if (result.success) {
+      logger.debug({ toolId, visible: !!visible }, '[Native Embed] Visibility set via JSON-RPC');
+      return true;
+    }
+    const errMsg = String(result.error || '');
+    if (errMsg.toLowerCase().includes('method not found')) {
+      logger.debug({ toolId }, '[Native Embed] window.set_visible not supported by tool');
+    } else {
+      logger.warn({ toolId, error: result.error }, '[Native Embed] Visibility JSON-RPC failed');
+    }
+    return false;
+  } catch (err) {
+    const errMsg = String(err.message || '');
+    if (errMsg.toLowerCase().includes('method not found')) {
+      logger.debug({ toolId }, '[Native Embed] window.set_visible not supported by tool');
+    } else {
+      logger.warn({ toolId, err: err.message }, '[Native Embed] Visibility update failed');
+    }
+    return false;
+  }
+}
+
+/**
+ * Minimize or restore an embedded tool window via JSON-RPC (optional capability).
+ * Calls `window.set_minimized` for native tools; if the tool does not implement
+ * it, falls back to `sendVisibilityViaBridge(toolId, !minimized)`.
+ */
+async function sendMinimizedViaBridge(toolId, minimized) {
+  const svc = globalStore.getService(toolId);
+  if (!svc || !svc.endpointId) {
+    return false;
+  }
+
+  const windowType = svc.manifest?.windowType || 'native';
+  if (windowType === 'electron') {
+    return sendVisibilityViaBridge(toolId, !minimized);
+  }
+
+  try {
+    const result = await jsonRpcManager.executeTool(svc.endpointId, 'window.set_minimized', {
+      minimized: !!minimized
+    });
+    if (result.success) {
+      logger.debug({ toolId, minimized: !!minimized }, '[Native Embed] Minimized state set via JSON-RPC');
+      return true;
+    }
+    const errMsg = String(result.error || '');
+    if (errMsg.toLowerCase().includes('method not found')) {
+      logger.debug({ toolId }, '[Native Embed] window.set_minimized not supported — falling back to window.set_visible');
+      return sendVisibilityViaBridge(toolId, !minimized);
+    }
+    logger.warn({ toolId, error: result.error }, '[Native Embed] Minimize JSON-RPC failed');
+    return false;
+  } catch (err) {
+    const errMsg = String(err.message || '');
+    if (errMsg.toLowerCase().includes('method not found')) {
+      logger.debug({ toolId }, '[Native Embed] window.set_minimized not supported — falling back to window.set_visible');
+      return sendVisibilityViaBridge(toolId, !minimized);
+    }
+    logger.warn({ toolId, err: err.message }, '[Native Embed] Minimize update failed');
+    return false;
+  }
+}
+
+/**
+ * Query a native tool window's state via JSON-RPC (optional capability).
+ * Calls `window.get_state`. Returns the state object or null if unsupported/failed.
+ */
+async function getWindowStateViaBridge(toolId) {
+  const svc = globalStore.getService(toolId);
+  if (!svc || !svc.endpointId) {
+    return null;
+  }
+
+  const windowType = svc.manifest?.windowType || 'native';
+  if (windowType === 'electron') {
+    return null;
+  }
+
+  try {
+    const result = await jsonRpcManager.executeTool(svc.endpointId, 'window.get_state', {});
+    if (result && result.success) {
+      // Tools may return { success, result: { ... } } or { success, ... }
+      const payload = result.result?.result ?? result.result ?? result;
+      return (payload && typeof payload === 'object') ? payload : null;
+    }
+    return null;
+  } catch (err) {
+    logger.debug({ toolId, err: err.message }, '[Native Embed] window.get_state unavailable');
+    return null;
+  }
+}
+
 // ============================================================================
 // EMBED/RELEASE FUNCTIONS
 // ============================================================================
@@ -285,7 +399,6 @@ async function repositionEmbedded(toolId, bounds, options = {}) {
   }
 
   await sendPositionViaBridge(toolId, bounds);
-  await sendDecorationsViaBridge(toolId, true);
 
   globalStore.setEmbeddedWindow(toolId, { ...entry, bounds });
   logger.info({ toolId, bounds }, '[Native Embed] Repositioned');
@@ -373,6 +486,9 @@ module.exports = {
   sendPositionViaBridge,
   sendDecorationsViaBridge,
   sendAlwaysOnTopViaBridge,
+  sendVisibilityViaBridge,
+  sendMinimizedViaBridge,
+  getWindowStateViaBridge,
   embedNativeWindow,
   releaseNativeWindow,
   repositionEmbedded,
