@@ -531,14 +531,20 @@ function createWindow(nativeEmbedding) {
   mainWindow.on('blur', () => {
     _lastFocusState = false;
     if (_pendingBlurTimer) clearTimeout(_pendingBlurTimer);
-    // Give a short grace period so a focus hop into the docked tool itself
-    // (which is a separate top-level window) does not minimize it out from
-    // under the user. If the tool is the active window after the grace, keep
-    // it visible; otherwise minimize it so it can never block another app.
+    // Give a short grace period before minimizing the docked tool. Dragging or
+    // resizing Song can fire a spurious 'blur' without a matching 'focus' (a
+    // Muffin/Cinnamon quirk), so after the grace we check the window's ACTUAL
+    // focus state rather than trusting the event ordering. Only minimize when
+    // neither Song nor the docked tool truly holds focus.
     _pendingBlurTimer = setTimeout(async () => {
       _pendingBlurTimer = null;
       if (!mainWindow || mainWindow.isDestroyed()) return;
       if (_lastFocusState) return; // Song regained focus during grace
+      // Song is still the focused window — the blur was spurious (e.g. a drag).
+      if (mainWindow.isFocused()) {
+        logger.debug('[WM] Skipping minimize — Song is still focused (spurious blur)');
+        return;
+      }
       const toolActive = await _anyEmbeddedWindowActive();
       if (toolActive) {
         logger.debug('[WM] Keeping docked tool visible — it is the active window');
