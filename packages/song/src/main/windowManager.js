@@ -550,6 +550,10 @@ function createWindow(nativeEmbedding) {
         logger.debug('[WM] Keeping docked tool visible — it is the active window');
         return;
       }
+      // Drop always-on-top BEFORE minimizing, mirroring the minimize handler: a
+      // frameless window minimized while still always-on-top is the state some
+      // WMs refuse to de-iconify, so it would not come back on focus.
+      _toggleAlwaysOnTop(false);
       _setEmbeddedMinimized(true);
     }, BLUR_GRACE_MS);
   });
