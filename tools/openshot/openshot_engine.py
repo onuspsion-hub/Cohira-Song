@@ -154,7 +154,81 @@ def list_codecs() -> Dict[str, Any]:
     return result
 
 
-def _build_timeline(module, doc: Dict[str, Any]):
+def _assets_dir_for(project_path: Optional[str]) -> Optional[str]:
+    if not project_path:
+        return None
+    p = Path(project_path).expanduser()
+    stem = p.stem[:248]
+    return str(p.parent / f"{stem}_assets")
+
+
+def _resolve_media_path(path: str, project_path: Optional[str]) -> str:
+    """Resolve OpenShot's `@assets/`, `@transitions/`, and relative paths.
+
+    Saved `.osp` files store paths relative to the project folder or as
+    `@assets/...` (the `<project>_assets` folder next to the `.osp`). Without
+    resolving them against `project_path`, headless renders from another CWD
+    silently produce black frames.
+    """
+    if not path:
+        return path
+    from openshot_env import openshot_qt_path
+
+    qt_root = openshot_qt_path() or ""
+    if path.startswith("@assets/") or path.startswith("@assets\\"):
+        assets_dir = _assets_dir_for(project_path)
+        if assets_dir:
+            return os.path.join(assets_dir, path[len("@assets/"):])
+        return path
+    if path.startswith("@transitions/") or path.startswith("@transitions\\"):
+        return os.path.join(qt_root, "transitions", path[len("@transitions/"):])
+    if path.startswith("@emojis/") or path.startswith("@emojis\\"):
+        return os.path.join(qt_root, "emojis", "color", "svg", path[len("@emojis/"):])
+    if os.path.isabs(path):
+        return path
+
+    # Relative path: try relative to the project folder first, then CWD.
+    candidates = []
+    if project_path:
+        candidates.append(os.path.join(os.path.dirname(os.path.abspath(project_path)), path))
+    candidates.append(os.path.abspath(path))
+    for candidate in candidates:
+        if os.path.exists(candidate):
+            return candidate
+    return candidates[0] if candidates else path
+
+
+def _resolve_doc_paths(doc: Dict[str, Any], project_path: Optional[str]) -> Dict[str, Any]:
+    """Return a deep copy of `doc` with all media paths made absolute."""
+    import copy
+
+    resolved = copy.deepcopy(doc)
+    files_by_id = {}
+    for f in resolved.get("files") or []:
+        if f.get("id"):
+            files_by_id[f["id"]] = f
+        if f.get("path"):
+            f["path"] = _resolve_media_path(f["path"], project_path)
+        if f.get("image") and isinstance(f["image"], str):
+            f["image"] = _resolve_media_path(f["image"], project_path)
+
+    for clip in resolved.get("clips") or []:
+        reader = clip.get("reader") or {}
+        rpath = reader.get("path") or ""
+        fpath = (files_by_id.get(clip.get("file_id")) or {}).get("path") or ""
+        # Prefer whichever path actually exists on disk.
+        chosen = rpath
+        if fpath and (not rpath or not os.path.exists(_resolve_media_path(rpath, project_path))):
+            chosen = fpath
+        if chosen:
+            reader["path"] = _resolve_media_path(chosen, project_path)
+            clip["reader"] = reader
+        if clip.get("image") and isinstance(clip["image"], str):
+            clip["image"] = _resolve_media_path(clip["image"], project_path)
+    return resolved
+
+
+def _build_timeline(module, doc: Dict[str, Any], project_path: Optional[str] = None):
     """Create and open a libopenshot Timeline for a project document dict."""
     fps = doc.get("fps") or {"num": 30, "den": 1}
     width = int(doc.get("width") or 1280)
@@ -165,10 +239,16 @@ def _build_timeline(module, doc: Dict[str, Any]):
 
     timeline = module.Timeline(width, height, _fraction(module, fps),
                                sample_rate, channels, layout)
-    # SetJson expects the timeline-only subset, but extra keys are ignored.
-    payload = _timeline_payload(doc)
+    # SetJson expects the timeline-only subset, with absolute media paths.
+    payload = _timeline_payload(_resolve_doc_paths(doc, project_path))
     timeline.SetJson(json.dumps(payload))
     timeline.Open()
+    # Match OpenShot's TimelineSync: apply the timeline's fps/sample-rate
+    # mapping to every clip after loading JSON.
+    try:
+        timeline.ApplyMapperToClips()
+    except Exception:
+        pass
     return timeline
 
 
@@ -176,7 +256,7 @@ def _timeline_payload(doc: Dict[str, Any]) -> Dict[str, Any]:
     """Strip GUI-only keys, keep the timeline-relevant subset."""
     payload = {k: v for k, v in doc.items() if k not in (
         "history", "version", "profile", "layers", "markers", "files",
-        "progress", "settings", "scale", "tick_pixels", "id",
+        "progress", "settings", "scale", "tick_pixels", "id", "path",
     )}
     return payload
 
@@ -195,6 +275,7 @@ def render_video(
     end_frame: Optional[int] = None,
     progress: Optional[Callable[[str, int, int], None]] = None,
     should_abort: Optional[Callable[[], bool]] = None,
+    project_path: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Render a project document to a video file with FFmpegWriter.
 
@@ -223,15 +304,19 @@ def render_video(
     out_h = int(doc.get("height") or 720)
 
     started = time.time()
-    timeline = _build_timeline(module, doc)
-    max_frame = int(timeline.GetMaxFrame())
-    first = 0 if start_frame is None else max(0, int(start_frame))
-    last = max_frame if end_frame is None else min(int(end_frame), max_frame)
+    timeline = _build_timeline(module, doc, project_path=project_path)
+    # libopenshot's Timeline.GetFrame is 1-based (GetFrame(0) == GetFrame(1));
+    # our public start_frame/end_frame are 0-based [start, end) timeline frames.
+    max_lib_frame = int(timeline.GetMaxFrame())
+    first_0 = 0 if start_frame is None else max(0, int(start_frame))
+    last_0 = max_lib_frame - 1 if end_frame is None else min(int(end_frame), max_lib_frame - 1)
+    first = first_0 + 1
+    last = last_0 + 1
     if last <= first:
         timeline.Close()
         raise ValueError(
-            f"Nothing to render: the timeline is {max_frame} frames long "
-            f"(start_frame={first}, end_frame={last})."
+            f"Nothing to render: the timeline is {max_lib_frame - 1} frames long "
+            f"(start_frame={first_0}, end_frame={last_0})."
         )
 
     writer = module.FFmpegWriter(str(output))
@@ -312,8 +397,9 @@ def _count_video_frames(path: Path) -> Optional[int]:
 
 
 def export_frame(doc: Dict[str, Any], frame_number: int, output_path: str,
-                 width: Optional[int] = None, height: Optional[int] = None) -> Dict[str, Any]:
-    """Write a single timeline frame to a PNG/JPG image."""
+                 width: Optional[int] = None, height: Optional[int] = None,
+                 project_path: Optional[str] = None) -> Dict[str, Any]:
+    """Write a single 0-based timeline frame to a PNG/JPG image."""
     module = ensure_openshot()
     output = Path(output_path).expanduser()
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -324,11 +410,12 @@ def export_frame(doc: Dict[str, Any], frame_number: int, output_path: str,
     if height:
         doc["height"] = int(height)
 
-    timeline = _build_timeline(module, doc)
+    timeline = _build_timeline(module, doc, project_path=project_path)
     try:
-        max_frame = int(timeline.GetMaxFrame())
-        frame_index = max(0, min(int(frame_number), max(1, max_frame) - 1))
-        frame = timeline.GetFrame(frame_index)
+        max_lib_frame = int(timeline.GetMaxFrame())
+        frame_0 = max(0, min(int(frame_number), max(1, max_lib_frame - 1)))
+        lib_frame = frame_0 + 1
+        frame = timeline.GetFrame(lib_frame)
         writer = module.ImageWriter(str(output))
         writer.Open()
         try:
@@ -340,29 +427,31 @@ def export_frame(doc: Dict[str, Any], frame_number: int, output_path: str,
 
     return {
         "path": str(output),
-        "frame": frame_index,
+        "frame": frame_0,
         "width": frame.GetWidth() if 'frame' in locals() else None,
         "height": frame.GetHeight() if 'frame' in locals() else None,
         "bytes": output.stat().st_size if output.exists() else 0,
     }
 
 
-def preview_png(doc: Dict[str, Any], frame_number: int) -> bytes:
+def preview_png(doc: Dict[str, Any], frame_number: int,
+                project_path: Optional[str] = None) -> bytes:
     """Return a PNG preview of a frame as bytes (for preview_frame with no path)."""
-    module = ensure_openshot()
+    ensure_openshot()
     import tempfile
 
     with tempfile.TemporaryDirectory(prefix="song_openshot_preview_") as temp_dir:
         target = Path(temp_dir) / "frame.png"
-        export_frame(doc, frame_number, str(target))
+        export_frame(doc, frame_number, str(target), project_path=project_path)
         return target.read_bytes()
 
 
 def render_preview(doc: Dict[str, Any], output_path: str, *, duration_seconds: float = 5.0,
-                   width: int = 480) -> Dict[str, Any]:
+                   width: int = 480, project_path: Optional[str] = None) -> Dict[str, Any]:
     """Quick low-res preview render of the first N seconds."""
     height = int(round(width * (int(doc.get("height") or 720) / int(doc.get("width") or 1280))))
     fps_value = _fps_value(doc.get("fps") or {"num": 30, "den": 1})
     end_frame = max(1, int(round(duration_seconds * fps_value)))
     return render_video(doc, output_path, width=width, height=height,
-                        bit_rate=800_000, end_frame=end_frame)
+                        bit_rate=800_000, end_frame=end_frame,
+                        project_path=project_path)

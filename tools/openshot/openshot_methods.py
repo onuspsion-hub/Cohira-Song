@@ -110,6 +110,20 @@ def _project_json() -> Dict[str, Any]:
     return get_doc().to_project_json()
 
 
+def _project_path() -> Optional[str]:
+    """Filesystem path of the current project (used to resolve @assets/...)."""
+    if _live_adapter is not None:
+        try:
+            path = getattr(_live_adapter, "current_filepath", None)
+            if callable(path):
+                path = path()
+            if path:
+                return str(path)
+        except Exception:
+            pass
+    return get_doc().path
+
+
 def _doc_op(operation: Callable[[doc_mod.ProjectDoc], Any]) -> Any:
     """Run a `ProjectDoc` operation, syncing back into the live GUI if attached.
 
@@ -123,7 +137,8 @@ def _doc_op(operation: Callable[[doc_mod.ProjectDoc], Any]) -> Any:
     """
     if _live_adapter is None:
         return operation(get_doc())
-    doc = doc_mod.project_from_json(_live_adapter.get_project_json())
+    doc = doc_mod.project_from_json(_live_adapter.get_project_json(),
+                                    path=_project_path())
     result = operation(doc)
     _live_adapter.sync_doc_to_live(doc)
     return result
@@ -186,9 +201,9 @@ def new_project(profile: str = DEFAULT_PROFILE, width: Optional[int] = None,
     return doc.summary()
 
 
-def open_project(path: str) -> Dict[str, Any]:
+def open_project(path: str, force: bool = False) -> Dict[str, Any]:
     if _live_adapter is not None:
-        return _live_adapter.open_project(path)
+        return _live_adapter.open_project(path, force=force)
     doc = doc_mod.ProjectDoc.load(path)
     set_doc(doc)
     return doc.summary()
@@ -298,16 +313,20 @@ def add_clip(path: str = "", layer: int = 1000000, position: float = 0.0,
 
 
 def add_color_clip(color: str = "#000000", layer: int = 1000000, position: float = 0.0,
-                   duration: float = 150.0, **props: Any) -> Dict[str, Any]:
+                   duration: float = 5.0, **props: Any) -> Dict[str, Any]:
     return _doc_op(lambda doc: doc.add_color_clip(color=color, layer=layer, position=position,
                                                   duration=duration, **props))
 
 
-def add_title(template: str = "Bar_1", layer: int = 1000000, position: float = 0.0,
-              duration: float = 150.0, text: Optional[str] = None, **props: Any) -> Dict[str, Any]:
+def add_title(template: Optional[str] = None, layer: int = 2000000, position: float = 0.0,
+              duration: float = 5.0, text: Optional[str] = None,
+              text_color: Optional[str] = None, font_size: Optional[float] = None,
+              font_family: Optional[str] = None, **props: Any) -> Dict[str, Any]:
     try:
         return _doc_op(lambda doc: doc.add_title(template=template, layer=layer, position=position,
-                                                 duration=duration, text=text, **props))
+                                                 duration=duration, text=text,
+                                                 text_color=text_color, font_size=font_size,
+                                                 font_family=font_family, **props))
     except Exception as exc:
         return _err(f"Could not add title: {exc}")
 
@@ -488,8 +507,9 @@ def lock_track(layer: int = 1000000, locked: bool = True) -> Dict[str, Any]:
     return _doc_op(lambda doc: doc.lock_track(layer, locked=locked))
 
 
-def add_marker(position: int = 0, label: str = "") -> Dict[str, Any]:
-    return _doc_op(lambda doc: doc.add_marker(position=position, label=label))
+def add_marker(position: Optional[float] = None, label: str = "",
+               frame: Optional[int] = None) -> Dict[str, Any]:
+    return _doc_op(lambda doc: doc.add_marker(position=position, label=label, frame=frame))
 
 
 def list_markers() -> Dict[str, Any]:
@@ -506,7 +526,7 @@ def remove_marker(marker_id: str = "") -> Dict[str, Any]:
 
 def get_playhead() -> Dict[str, Any]:
     if _live_adapter is not None:
-        return {"frame": _live_adapter.get_playhead(), "gui_connected": True}
+        return _live_adapter.get_playhead()
     return {"frame": get_doc().get_playhead(), "gui_connected": False}
 
 
@@ -564,9 +584,9 @@ def redo() -> Dict[str, Any]:
 # ── preview / export ───────────────────────────────────────────────────────
 
 def preview_frame(frame: int = 0, path: Optional[str] = None) -> Dict[str, Any]:
-    """Render one frame to PNG (returns a path or base64-less bytes summary)."""
+    """Render one 0-based timeline frame to PNG at full project resolution."""
     try:
-        png = engine_mod.preview_png(_project_json(), frame)
+        png = engine_mod.preview_png(_project_json(), frame, project_path=_project_path())
         if path:
             target = Path(path).expanduser()
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -583,9 +603,101 @@ def export_frame(frame: int = 0, path: str = "", width: Optional[int] = None,
     if not path:
         return _err("export_frame requires a path.")
     try:
-        return engine_mod.export_frame(_project_json(), frame, path, width=width, height=height)
+        return engine_mod.export_frame(_project_json(), frame, path, width=width,
+                                       height=height, project_path=_project_path())
     except Exception as exc:
         return _err(f"Could not export frame: {exc}")
+
+
+def _run_subprocess_export(job_id: str, payload: Dict[str, Any]) -> None:
+    """Run a background render in a short-lived headless subprocess.
+
+    Keeps heavy libopenshot/FFmpeg encoding out of the live OpenShot GUI
+    process so the window stays responsive and stable. Progress is parsed
+    from the worker's stdout lines and cancellation terminates the process.
+    """
+    import subprocess
+    import sys
+
+    import tempfile
+
+    app_path = Path(__file__).resolve().parent / "app.py"
+    worker_payload = dict(payload)
+    # Write payload to a temp file: large projects with many keyframes exceed
+    # Linux's MAX_ARG_STRLEN (~128 KB per argv item) if passed as --job <json>.
+    fd, job_file = tempfile.mkstemp(prefix=f"song_os_job_{job_id[:8]}_", suffix=".json")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(worker_payload, handle)
+        proc = subprocess.Popen(
+            [sys.executable, str(app_path), "--headless", "--job-file", job_file],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        )
+    except Exception as exc:
+        try:
+            Path(job_file).unlink(missing_ok=True)
+        except Exception:
+            pass
+        with _jobs_lock:
+            _jobs[job_id]["status"] = "failed"
+            _jobs[job_id]["error"] = f"Could not start render worker: {exc}"
+        _notify_completion(job_id, "failed", {"error": str(exc)})
+        return
+
+    with _jobs_lock:
+        _jobs[job_id]["process"] = proc
+        if _jobs[job_id].get("status") == "cancelled":
+            proc.terminate()
+
+    last_line = ""
+    try:
+        if proc.stdout is not None:
+            for line in proc.stdout:
+                line = line.strip()
+                if not line:
+                    continue
+                last_line = line
+                try:
+                    msg = json.loads(line)
+                except Exception:
+                    continue
+                if isinstance(msg, dict) and msg.get("progress"):
+                    with _jobs_lock:
+                        _jobs[job_id]["progress"] = msg["progress"]
+        proc.wait(timeout=3600)
+    except Exception:
+        proc.kill()
+        proc.wait()
+
+    with _jobs_lock:
+        _jobs[job_id].pop("process", None)
+        cancelled = _jobs[job_id].get("status") == "cancelled"
+
+    result = None
+    error = None
+    if not cancelled:
+        try:
+            parsed = json.loads(last_line) if last_line else {}
+        except Exception:
+            parsed = {}
+        if isinstance(parsed, dict) and parsed.get("ok"):
+            result = parsed.get("result")
+            status = "completed"
+        else:
+            status = "failed"
+            error = (parsed.get("error") if isinstance(parsed, dict) else None) or (
+                f"Render worker exited with code {proc.returncode}"
+            )
+    else:
+        status = "cancelled"
+
+    with _jobs_lock:
+        if _jobs[job_id].get("status") != "cancelled":
+            _jobs[job_id]["status"] = status
+            _jobs[job_id]["result"] = result
+            _jobs[job_id]["error"] = error
+    if status in ("completed", "failed"):
+        _notify_completion(job_id, status, result if status == "completed" else {"error": error})
 
 
 def _run_export_job(job_id: str, payload: Dict[str, Any]) -> None:
@@ -617,6 +729,7 @@ def _run_export_job(job_id: str, payload: Dict[str, Any]) -> None:
             end_frame=payload.get("end_frame"),
             progress=progress,
             should_abort=should_abort,
+            project_path=payload.get("project_path"),
         )
         status = "completed"
         error = None
@@ -678,6 +791,7 @@ def export_video(path: str = "", codec: str = engine_mod._DEFAULT_VIDEO_CODEC, a
         "fps": fps, "width": width, "height": height,
         "start_frame": start_frame, "end_frame": end_frame,
         "project": _project_json(),
+        "project_path": _project_path(),
     }
     if not background:
         try:
@@ -685,7 +799,7 @@ def export_video(path: str = "", codec: str = engine_mod._DEFAULT_VIDEO_CODEC, a
                 payload["project"], payload["path"], codec=codec,
                 audio_codec=audio_codec, bit_rate=int(bit_rate), fps=fps,
                 width=width, height=height, start_frame=start_frame,
-                end_frame=end_frame,
+                end_frame=end_frame, project_path=payload["project_path"],
             )
         except Exception as exc:
             return _err(f"Render failed: {exc}")
@@ -697,8 +811,14 @@ def export_video(path: str = "", codec: str = engine_mod._DEFAULT_VIDEO_CODEC, a
             "result": None, "error": None, "progress": None,
             "path": payload["path"],
         }
-    _ensure_worker()
-    _job_queue.put((job_id, payload))
+    if _live_adapter is not None:
+        # Live GUI mode: render in a short-lived headless worker subprocess so
+        # the OpenShot window stays responsive (as documented in bridge_context).
+        threading.Thread(target=_run_subprocess_export, args=(job_id, payload),
+                         daemon=True, name=f"openshot-export-{job_id[:8]}").start()
+    else:
+        _ensure_worker()
+        _job_queue.put((job_id, payload))
     return {"job_id": job_id, "status": "queued", "path": payload["path"]}
 
 
@@ -709,7 +829,8 @@ def render_preview(path: str = "", duration_seconds: float = 5.0,
     try:
         return engine_mod.render_preview(_project_json(), path,
                                          duration_seconds=float(duration_seconds),
-                                         width=int(width))
+                                         width=int(width),
+                                         project_path=_project_path())
     except Exception as exc:
         return _err(f"Preview render failed: {exc}")
 
@@ -738,14 +859,22 @@ def list_jobs() -> List[Dict[str, Any]]:
 
 
 def cancel_job(job_id: str) -> Dict[str, Any]:
+    proc = None
     with _jobs_lock:
         job = _jobs.get(job_id)
         if job is None:
             return _err(f"Unknown job_id '{job_id}'. Call list_jobs to see active jobs.")
         if job["status"] in ("queued", "running"):
             job["status"] = "cancelled"
-            return {"job_id": job_id, "status": "cancelled"}
-        return _err(f"Job '{job_id}' is '{job['status']}' and cannot be cancelled.")
+            proc = job.get("process")
+        else:
+            return _err(f"Job '{job_id}' is '{job['status']}' and cannot be cancelled.")
+    if proc is not None and proc.poll() is None:
+        try:
+            proc.terminate()
+        except Exception:
+            pass
+    return {"job_id": job_id, "status": "cancelled"}
 
 
 def reset_jobs() -> Dict[str, Any]:
@@ -907,6 +1036,9 @@ ACTIONS: Dict[str, Callable[..., Any]] = {
     # export
     "export_video": export_video,
     "export_frame": export_frame,
+    "get_job_status": get_job_status,
+    "list_jobs": list_jobs,
+    "cancel_job": cancel_job,
     # mode / window
     "set_mode": set_mode,
     "open_editor": open_editor,

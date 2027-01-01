@@ -73,8 +73,11 @@ video/audio codecs this libopenshot build accepts, and OpenShot's export presets
 ### `new_project(profile="HD 720p 30 fps", width=None, height=None, fps=None, sample_rate=None)`
 Create a fresh empty project and make it current.
 
-### `open_project(path)`
-Load a `.osp` file (becomes the current project; in live mode it opens in the window).
+### `open_project(path, force=False)`
+Load a `.osp` file (becomes the current project; in live mode it opens in the
+window). In live mode, if the current project has unsaved changes, returns an
+error unless `force=True` (so unsaved work is never silently discarded and no
+modal dialog blocks the bridge).
 
 ### `save_project(path=None)`
 Save the current project to `path` (or its existing path).
@@ -101,12 +104,20 @@ media duration. Returns the clip summary including its `id`. Extra `props` are
 merged onto the clip JSON (`location_x`, `scale_x`, `rotation`, `alpha`,
 `volume`, …).
 
-### `add_color_clip(color="#000000", layer=1000000, position=0.0, duration=150.0)`
-A solid-colour clip (hex colour) for backgrounds / dividers.
+### `add_color_clip(color="#000000", layer=1000000, position=0.0, duration=5.0)`
+A solid-colour clip (hex colour) for backgrounds / dividers. `duration` is in
+seconds (default 5s).
 
-### `add_title(template="Bar_1", layer=1000000, position=0.0, duration=150.0, text=None)`
-Add a title. With `text=...` it's generated text (`QtTextReader`); otherwise
-`template` is a name from `list_titles()` (an SVG template, `QtImageReader`).
+### `add_title(template=None, layer=2000000, position=0.0, duration=5.0, text=None, text_color=None, font_size=None, font_family=None)`
+Add a title clip (rendered from an SVG file via `QtImageReader`, with a proper
+`file_id` and `files[]` record so it saves and reloads cleanly):
+- `text="Hello"` (no `template`): generates a clean transparent SVG title
+  (supports `\n` line breaks, `font_size` in pt, `font_family`, `text_color`).
+- `template="Bar_1", text="Hello"` (or `text="Line 1\nLine 2"`): fills that
+  template's text lines while preserving its styling/shadow layers.
+- `template="Bar_1"` (no `text`): uses the bundled SVG template as-is.
+
+`duration` is in seconds (default 5s).
 
 ### `list_clips(layer=None)` / `get_clip(clip_id)`
 List clip summaries (optionally filtered by track) or the full clip dict.
@@ -124,7 +135,8 @@ Move to another track and/or timeline position.
 Change the in/out points (seconds, relative to the source clip).
 
 ### `split_clip(clip_id, frame)`
-Split at a timeline **frame** (`seconds * fps`). Returns `{left, right}`.
+Split at a **0-based timeline frame** (`seconds * fps`), even if the clip sits
+at a non-zero `position` or has a non-zero `start` trim. Returns `{left, right}`.
 
 ### `set_clip_property(clip_id, property, value)`
 Set an animatable/transform property by name: `location_x`, `location_y`,
@@ -144,15 +156,26 @@ initial values. Returns `{id, class_name, name, properties}`.
 List / read the effects on a clip.
 
 ### `set_effect_property(clip_id, effect_id, property, value)`
-Set an effect property (name from `get_effect_properties`).
+Set an effect property (name from `get_effect_properties`). On a keyframed
+property this updates all existing points' values so later keyframes don't
+override the new value.
 
 ### `add_keyframe(clip_id, property, frame, value, interpolation="BEZIER", effect_id=None)`
-Insert a keyframe (frame number → value) on a clip property or an effect
-property (`effect_id`). `interpolation`: `BEZIER`, `LINEAR`, or `CONSTANT`.
-Replaces an existing point at the same frame.
+Insert a keyframe on a clip property or an effect property (`effect_id`).
+`frame` is a **0-based timeline frame** (`seconds * fps`); the bridge converts
+it to libopenshot's internal source-clip frame coordinate
+(`start*fps + 1` at the clip's first timeline frame) so keyframes land where
+you expect regardless of the clip's `position` or `start` trim.
+`interpolation`: `BEZIER`, `LINEAR`, or `CONSTANT`. Replaces an existing point
+at the same frame.
+
+**Brightness values:** `-1.0` = black, `0.0` = normal, `> 0` = brighter. For a
+1-second fade-in on a clip starting at timeline frame `F` (at 30 fps):
+`add_keyframe(..., "brightness", F, -1.0, "LINEAR", effect_id)` and
+`add_keyframe(..., "brightness", F + 30, 0.0, "LINEAR", effect_id)`.
 
 ### `remove_keyframe(clip_id, property, frame, effect_id=None)`
-Remove the keyframe at `frame`.
+Remove the keyframe at the given 0-based timeline `frame`.
 
 ### `remove_effect(clip_id, effect_id)` / `reorder_effect(clip_id, effect_id, order)`
 Remove an effect or change its order in the clip's effect stack.
@@ -173,11 +196,14 @@ transition schema). `kind` picks a template from `list_transitions()` (default
 ### `list_tracks()` / `add_track(label="")` / `remove_track(layer)` / `rename_track(layer, label)` / `lock_track(layer, locked=True)`
 Manage tracks (layers). `add_track` appends the next track number.
 
-### `add_marker(position, label="")` / `list_markers()` / `remove_marker(marker_id)`
-Markers on the timeline (position in frames).
+### `add_marker(position=None, label="", frame=None)` / `list_markers()` / `remove_marker(marker_id)`
+Markers on the timeline. OpenShot's native schema stores marker `position` in
+**seconds**; pass `position` in seconds or `frame` (0-based timeline frame,
+convenient with `seconds * fps`). If neither is given, uses the playhead.
 
 ### `get_playhead()` / `set_playhead(frame)` / `seek(frame)` / `set_speed(speed)`
-Read/move the playhead; `seek`/`set_speed` drive the GUI when attached.
+Read/move the playhead. `frame` is a 0-based timeline frame (`get_playhead`
+returns `{"frame": ...}`). `seek`/`set_speed` drive the GUI when attached.
 
 ---
 
@@ -212,10 +238,14 @@ instead of returning success if the file has no video. `libx265` also works;
 `libvpx`/`prores` fail to write a header/tag into mp4.
 
 ### `export_frame(frame, path, width=None, height=None)`
-Write one timeline frame to a PNG/JPG still.
+Write one 0-based timeline frame to a PNG/JPG still.
 
 ### `preview_frame(frame, path=None)`
-Render one frame to PNG (pass `path` to save it).
+Render one 0-based timeline frame to PNG (pass `path` to save it).
+
+Paths in `.osp` files (`@assets/...`, relative paths, or absolute paths) are
+resolved against the project file's folder automatically, so previews and
+exports work regardless of the process working directory.
 
 ### `render_preview(path, duration_seconds=5.0, width=480)`
 Quick low-res preview of the first N seconds.

@@ -28,14 +28,14 @@ PASS = 0
 FAIL = 0
 
 
-def check(label, cond):
+def check(label, cond, detail=""):
     global PASS, FAIL
     if cond:
         PASS += 1
         print(f"  ok   {label}")
     else:
         FAIL += 1
-        print(f"  FAIL {label}")
+        print(f"  FAIL {label}" + (f"  ({detail})" if detail else ""))
 
 
 def free_port():
@@ -215,6 +215,150 @@ def main():
 
     missing = action(port, "add_clip", {})["result"]
     check("missing required param -> error", "error" in missing)
+
+    # ── regression tests for real rendering / timing / schema bugs ──────
+    print("regressions (pixel + schema verified):")
+
+    def mean_luma(png_path):
+        # Pure-python PNG mean via PIL if available, else ffmpeg raw gray
+        try:
+            from PIL import Image, ImageStat
+            return ImageStat.Stat(Image.open(png_path).convert("L")).mean[0]
+        except Exception:
+            import subprocess
+            raw = subprocess.run(
+                ["ffmpeg", "-v", "error", "-i", str(png_path),
+                 "-f", "rawvideo", "-pix_fmt", "gray", "-"],
+                capture_output=True, check=True).stdout
+            return sum(raw) / max(1, len(raw))
+
+    # White 10s test video at 30fps
+    import subprocess
+    white_vid = temp_dir / "white.mp4"
+    subprocess.run(
+        ["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i",
+         "color=c=white:s=320x180:r=30:d=10", "-c:v", "mpeg4", str(white_vid)],
+        check=True,
+    )
+
+    action(port, "new_project", {"profile": "HD 720p 30 fps"})
+    action(port, "set_profile", {"profile": "HD 720p 30 fps"})
+    # Force small render size via new_project width/height
+    action(port, "new_project", {"profile": "HD 720p 30 fps", "width": 320, "height": 180})
+
+    # 1. Keyframe fade-in on an offset clip (position=2s, start=3s) using timeline frames
+    vc = action(port, "add_clip", {
+        "path": str(white_vid), "layer": 1000000, "position": 2.0, "start": 3.0, "end": 7.0,
+    })["result"]
+    vcid = vc["id"]
+    fx = action(port, "add_effect", {"clip_id": vcid, "class_name": "Brightness"})["result"]
+    feid = fx["id"]
+    action(port, "add_keyframe", {"clip_id": vcid, "effect_id": feid, "property": "brightness",
+                                  "frame": 60, "value": -1.0, "interpolation": "LINEAR"})
+    action(port, "add_keyframe", {"clip_id": vcid, "effect_id": feid, "property": "brightness",
+                                  "frame": 90, "value": 0.0, "interpolation": "LINEAR"})
+    for f in (60, 75, 90):
+        action(port, "export_frame", {"frame": f, "path": str(temp_dir / f"kf_{f}.png")})
+    l60 = mean_luma(temp_dir / "kf_60.png")
+    l75 = mean_luma(temp_dir / "kf_75.png")
+    l90 = mean_luma(temp_dir / "kf_90.png")
+    check("keyframe fade starts black at timeline frame 60", l60 < 10, f"l60={l60}")
+    check("keyframe fade is ~halfway at frame 75", 90 < l75 < 165, f"l75={l75}")
+    check("keyframe fade reaches normal brightness at frame 90", l90 > 240, f"l90={l90}")
+
+    # set_effect_property updates all points so later keyframes don't override
+    action(port, "set_effect_property", {"clip_id": vcid, "effect_id": feid,
+                                         "property": "brightness", "value": -1.0})
+    action(port, "export_frame", {"frame": 90, "path": str(temp_dir / "kf_set.png")})
+    check("set_effect_property overrides multi-point curve",
+          mean_luma(temp_dir / "kf_set.png") < 10)
+
+    # 2. add_title(text=...) produces a real SVG clip with file_id and survives save/load
+    t_plain = action(port, "add_title", {
+        "text": "Hello Song", "layer": 2000000, "position": 0.0, "duration": 4.0,
+    })["result"]
+    check("add_title(text=...) succeeds", bool(t_plain.get("id")) and "error" not in t_plain)
+    check("add_title(text=...) respects duration seconds", t_plain.get("duration") == 4.0)
+    t_full = action(port, "get_clip", {"clip_id": t_plain["id"]})["result"]
+    check("add_title sets file_id", bool(t_full.get("file_id")))
+    check("add_title reader path is an existing SVG",
+          str(t_full.get("reader", {}).get("path", "")).endswith(".svg")
+          and Path(t_full["reader"]["path"]).is_file())
+
+    t_tpl = action(port, "add_title", {
+        "template": "Bar_1", "text": "Custom Bar", "layer": 2000000, "position": 4.0, "duration": 3.0,
+    })["result"]
+    check("add_title(template + text) succeeds", bool(t_tpl.get("id")) and "error" not in t_tpl)
+
+    title_proj = temp_dir / "titles.osp"
+    action(port, "save_project", {"path": str(title_proj)})
+    action(port, "new_project", {"profile": "HD 720p 30 fps", "width": 320, "height": 180})
+    action(port, "open_project", {"path": str(title_proj)})
+    # Render frame 30 (1s) — plain title is at position 0 over nothing -> transparent/black bg,
+    # so put a dark color clip underneath and check bright text pixels exist.
+    action(port, "add_color_clip", {"color": "#000000", "layer": 1000000, "position": 0.0, "duration": 4.0})
+    action(port, "export_frame", {"frame": 30, "path": str(temp_dir / "title_px.png")})
+    try:
+        from PIL import Image
+        max_px = max(Image.open(temp_dir / "title_px.png").convert("L").getdata())
+    except Exception:
+        max_px = 255 if (temp_dir / "title_px.png").stat().st_size > 5000 else 0
+    check("text title renders visible text after save/load", max_px > 200, f"max_px={max_px}")
+
+    # 3. split_clip on a clip with non-zero position uses timeline frames
+    action(port, "new_project", {"profile": "HD 720p 30 fps"})
+    sc = action(port, "add_clip", {
+        "path": str(white_vid), "position": 10.0, "start": 50.0, "end": 54.0,
+    })["result"]
+    sp = action(port, "split_clip", {"clip_id": sc["id"], "frame": 330})["result"]
+    check("split_clip at timeline frame 330 (11s) splits 1s into clip at position 10s",
+          abs(sp["left"]["duration"] - 1.0) < 1e-6 and abs(sp["right"]["start"] - 51.0) < 1e-6,
+          str(sp))
+    bad_sp = action(port, "split_clip", {"clip_id": sc["id"], "frame": 30})["result"]
+    check("split_clip before clip start returns error", "error" in bad_sp)
+
+    # 4. Duration math uses position + (end - start)
+    st = action(port, "get_project_state")["result"]
+    check("duration_frames reflects content length (14s * 30 = 420)",
+          st.get("duration_frames") == 420, str(st.get("duration_frames")))
+    action(port, "move_clip", {"clip_id": sp["right"]["id"], "position": 400.0})
+    st2 = action(port, "get_project_state")["result"]
+    check("duration_frames updates after moving clip", st2.get("duration_frames") == int(round((400.0 + 3.0) * 30)),
+          str(st2.get("duration_frames")))
+
+    # 5. Markers: seconds in schema, frame= convenience
+    mk = action(port, "add_marker", {"frame": 120, "label": "4s mark"})["result"]
+    check("add_marker(frame=120) stores 4.0s position", abs(mk.get("position", 0) - 4.0) < 1e-6, str(mk))
+    mk2 = action(port, "add_marker", {"position": 2.5, "label": "2.5s"})["result"]
+    check("add_marker(position=2.5) stores 2.5s", abs(mk2.get("position", 0) - 2.5) < 1e-6)
+
+    # 6. Relative & @assets paths resolve against the .osp location on render
+    rel_dir = temp_dir / "relproj"
+    assets_dir = rel_dir / "rel_assets"
+    assets_dir.mkdir(parents=True)
+    import shutil
+    shutil.copy(str(white_vid), str(rel_dir / "white.mp4"))
+    red_png = assets_dir / "card.png"
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i",
+                    "color=c=white:s=320x180:d=1", "-frames:v", "1", str(red_png)], check=True)
+    action(port, "new_project", {"profile": "HD 720p 30 fps", "width": 320, "height": 180})
+    rc = action(port, "add_clip", {"path": str(rel_dir / "white.mp4"), "position": 0.0, "end": 2.0})["result"]
+    rc_full = action(port, "get_clip", {"clip_id": rc["id"]})["result"]
+    # Rewrite reader path to relative and save
+    doc_json = action(port, "get_project_json")["result"]
+    doc_json["clips"][0]["reader"]["path"] = "white.mp4"
+    rel_osp = rel_dir / "rel.osp"
+    rel_osp.write_text(json.dumps(doc_json), encoding="utf-8")
+    action(port, "open_project", {"path": str(rel_osp)})
+    # Render from a different CWD
+    old_cwd = os.getcwd()
+    try:
+        os.chdir("/")
+        action(port, "export_frame", {"frame": 10, "path": str(temp_dir / "rel_ok.png")})
+    finally:
+        os.chdir(old_cwd)
+    check("relative reader path renders from a different CWD",
+          mean_luma(temp_dir / "rel_ok.png") > 240)
 
     server.stop()
 

@@ -118,7 +118,7 @@ class LiveAdapter:
             "fps": doc.get("fps"),
             "sample_rate": doc.get("sample_rate"),
             "channels": doc.get("channels"),
-            "duration_frames": int((doc.get("duration") or 0) * _fps_value()),
+            "duration_frames": _content_duration_frames(doc),
             "playhead": doc.get("playhead_position", 0),
             "clips": {c.get("id"): {
                 "id": c.get("id"),
@@ -138,6 +138,7 @@ class LiveAdapter:
             "markers": doc.get("markers", []),
             "file_count": len(doc.get("files", [])),
             "path": _project().current_filepath,
+            "gui_connected": True,
         }
         return summary
 
@@ -162,17 +163,42 @@ class LiveAdapter:
 
     def new_project(self, profile: str = "HD 720p 30 fps", width=None, height=None,
                     fps=None, sample_rate=None) -> Dict[str, Any]:
+        if _project().needs_save():
+            return _err("Project has unsaved changes. Call save_project first.")
         _project().load("")
         if profile:
             self.set_profile(profile)
-        return self.get_state()
-
-    def open_project(self, path: str) -> Dict[str, Any]:
-        _project().load(path)
         try:
-            _window().OpenProjectSignal.emit(path)
+            _window().SetWindowTitle()
+            _window().refreshFilesSignal.emit()
+            _window().refreshFrameSignal.emit()
+            _window().SeekSignal.emit(1)
         except Exception:
             pass
+        return self.get_state()
+
+    def current_filepath(self) -> Optional[str]:
+        try:
+            return _project().current_filepath or None
+        except Exception:
+            return None
+
+    def open_project(self, path: str, force: bool = False) -> Dict[str, Any]:
+        target = str(Path(path).expanduser().resolve())
+        if not Path(target).is_file():
+            return _err(f"Project file not found: {path}")
+        # Avoid OpenShot's modal "Unsaved Changes" QMessageBox blocking the RPC
+        # thread, and avoid loading twice (load() + OpenProjectSignal).
+        if _project().needs_save() and not force:
+            return _err(
+                "Project has unsaved changes. Call save_project first, or pass force=True to discard them.",
+                hint="save_project() or open_project(path, force=True)",
+            )
+        try:
+            _project().has_unsaved_changes = False
+        except Exception:
+            pass
+        _window().open_project(target)
         return self.get_state()
 
     def save_project(self, path: Optional[str] = None) -> Dict[str, Any]:
@@ -204,7 +230,8 @@ class LiveAdapter:
     def _clip_from_doc(self, path: str, layer: int, position: float,
                        start: float, end: Optional[float], **props: Any) -> Dict[str, Any]:
         import openshot
-        clip = openshot.Clip(path)
+        resolved = str(Path(path).expanduser().resolve())
+        clip = openshot.Clip(resolved)
         data = json.loads(clip.Json())
         data["id"] = _new_id("C")
         data["layer"] = int(layer)
@@ -212,10 +239,11 @@ class LiveAdapter:
         data["start"] = float(start)
         reader_duration = float(data.get("duration") or 0.0)
         if end is None:
-            end = reader_duration if reader_duration > 0 else 300.0
+            end = reader_duration if reader_duration > 0 else float(start) + 5.0
+        if float(end) <= float(start):
+            raise ValueError(f"Clip end ({end}) must be greater than start ({start}).")
         data["end"] = float(end)
-        if reader_duration > 0:
-            data["duration"] = max(1.0, float(end) - float(start))
+        data["duration"] = float(end) - float(start)
         for key, value in props.items():
             if value is not None:
                 data[key] = value
@@ -254,12 +282,15 @@ class LiveAdapter:
                  start: float = 0.0, end: Optional[float] = None, **props: Any) -> Dict[str, Any]:
         if not path:
             return _err("add_clip requires a media path.")
-        data = self._clip_from_doc(path, layer, position, start, end, **props)
+        try:
+            data = self._clip_from_doc(path, layer, position, start, end, **props)
+        except Exception as exc:
+            return _err(f"Could not add clip: {exc}")
         file_id = self._ensure_file_record(data, path)
         if file_id:
             data["file_id"] = file_id
         _updates().insert(["clips"], data)
-        self._bump_duration(data)
+        self._bump_duration()
         _emit_refresh()
         # Same shape as the headless adapter: a bare clip summary.
         return _clip_summary(data)
@@ -270,7 +301,7 @@ class LiveAdapter:
         if clip is None:
             return _err(f"Unknown clip id {clip_id!r}")
         _updates().insert(["clips"], clip)
-        self._bump_duration(clip)
+        self._bump_duration()
         _emit_refresh()
         return _clip_summary(clip)
 
@@ -286,7 +317,7 @@ class LiveAdapter:
         data = doc.to_project_json()
         changes = 0
 
-        for collection in ("clips", "effects", "layers", "markers", "files"):
+        for collection in ("files", "layers", "clips", "effects", "markers"):
             live_items = live.get(collection) or []
             new_items = data.get(collection) or []
             live_by_id = {item.get("id"): item for item in live_items if item.get("id")}
@@ -310,21 +341,25 @@ class LiveAdapter:
                     _updates().delete([collection, {"id": item_id}])
                     changes += 1
 
-        # Keep the timeline long enough for the new content.
-        live_duration = float(live.get("duration", 0.0))
-        new_duration = float(data.get("duration", 0.0))
-        if new_duration > live_duration:
+        # Keep the timeline length in sync with content (OpenShot's rule).
+        new_duration = float(data.get("duration", 300.0))
+        if abs(float(live.get("duration", 0.0)) - new_duration) > 0.01:
             _updates().update_untracked(["duration"], new_duration)
 
         if changes:
             _emit_refresh()
         return {"success": True, "result": {"changes": changes}, "error": None}
 
-    def _bump_duration(self, clip: Dict[str, Any]) -> None:
-        end = float(clip.get("position", 0.0)) + float(clip.get("end", 0.0))
+    def _bump_duration(self, clip: Optional[Dict[str, Any]] = None) -> None:
+        doc = self.get_project_json()
+        right_edge = 0.0
+        for item in list(doc.get("clips") or []) + list(doc.get("effects") or []):
+            length = max(0.0, float(item.get("end", 0.0) or 0.0) - float(item.get("start", 0.0) or 0.0))
+            right_edge = max(right_edge, float(item.get("position", 0.0) or 0.0) + length)
+        target = max(300.0, right_edge + 10.0)
         current = float(_project()._data.get("duration", 0.0))
-        if end > current:
-            _updates().update_untracked(["duration"], int(end) + 50)
+        if abs(current - target) > 0.01:
+            _updates().update_untracked(["duration"], target)
 
     def list_clips(self, layer: Optional[int] = None) -> List[Dict[str, Any]]:
         doc = self.get_project_json()
@@ -344,6 +379,7 @@ class LiveAdapter:
         if clip is None:
             return _err(f"Unknown clip id {clip_id!r}")
         _updates().delete(["clips", {"id": clip_id}])
+        self._bump_duration()
         _emit_refresh()
         return {"removed": True}
 
@@ -352,27 +388,36 @@ class LiveAdapter:
         clip = _find_clip(clip_id)
         if clip is None:
             return _err(f"Unknown clip id {clip_id!r}")
+        # Copy before editing: mutating project data in place corrupts undo's
+        # old_values snapshot.
+        updated = json.loads(json.dumps(clip))
         if layer is not None:
-            clip["layer"] = int(layer)
+            updated["layer"] = int(layer)
+            _doc_op_ensure_layer(self, int(layer))
         if position is not None:
-            clip["position"] = float(position)
-        _updates().update(["clips", {"id": clip_id}], clip)
+            updated["position"] = float(position)
+        _updates().update(["clips", {"id": clip_id}], updated)
+        self._bump_duration()
         _emit_refresh()
-        return _clip_summary(clip)
+        return _clip_summary(updated)
 
     def trim_clip(self, clip_id: str, start: Optional[float] = None,
                   end: Optional[float] = None) -> Dict[str, Any]:
         clip = _find_clip(clip_id)
         if clip is None:
             return _err(f"Unknown clip id {clip_id!r}")
+        updated = json.loads(json.dumps(clip))
         if start is not None:
-            clip["start"] = float(start)
+            updated["start"] = float(start)
         if end is not None:
-            clip["end"] = float(end)
-        clip["duration"] = max(1.0, float(clip.get("end", 1.0)) - float(clip.get("start", 0.0)))
-        _updates().update(["clips", {"id": clip_id}], clip)
+            updated["end"] = float(end)
+        if float(updated["end"]) <= float(updated["start"]):
+            return _err(f"trim_clip end ({updated['end']}) must be greater than start ({updated['start']}).")
+        updated["duration"] = float(updated["end"]) - float(updated["start"])
+        _updates().update(["clips", {"id": clip_id}], updated)
+        self._bump_duration()
         _emit_refresh()
-        return _clip_summary(clip)
+        return _clip_summary(updated)
 
     # -- effects / keyframes ---------------------------------------------
 
@@ -390,33 +435,60 @@ class LiveAdapter:
             return {"success": False, "result": None, "error": f"Unknown effect class {class_name!r}"}
         effect = json.loads(effect_cls().Json())
         effect["id"] = _new_id("E")
-        effect["layer"] = int(clip.get("layer", 0))
-        effect["start"] = float(clip.get("start", 0.0))
-        effect["end"] = float(clip.get("end", 0.0))
-        effect["duration"] = float(clip.get("duration", 0.0))
         for key, value in properties.items():
             if value is not None and key in effect:
                 effect[key] = value
-        clip.setdefault("effects", []).append(effect)
-        _updates().update(["clips", {"id": clip_id}], clip)
+        updated = json.loads(json.dumps(clip))
+        updated.setdefault("effects", []).append(effect)
+        _updates().update(["clips", {"id": clip_id}], updated)
         _emit_refresh()
         return {"id": effect["id"], "class_name": class_name,
                 "name": effect.get("name")}
 
     # -- playback / GUI controls ----------------------------------------
 
-    def get_playhead(self) -> int:
+    def get_playhead(self) -> Dict[str, Any]:
         try:
-            return int(_window().timeline_sync.timeline.GetMaxFrame() and 0)  # fallback
+            current = getattr(_window().preview_thread, "current_frame", None)
+            if current is None:
+                current = 1
+            frame_0 = max(0, int(current) - 1)
+            return {"frame": frame_0, "gui_connected": True}
         except Exception:
-            return 0
+            return {"frame": 0, "gui_connected": True}
+
+    def render_frame(self, frame: int, path: str, width: Optional[int] = None,
+                     height: Optional[int] = None) -> Dict[str, Any]:
+        """Render a 0-based timeline frame using the live timeline reader.
+
+        Reuses OpenShot's already-open `timeline_sync.timeline` (the same
+        object the preview window renders from), so it's fast and reflects
+        live edits immediately.
+        """
+        import openshot
+        frame_0 = max(0, int(frame))
+        target = Path(path).expanduser()
+        target.parent.mkdir(parents=True, exist_ok=True)
+        timeline = _window().timeline_sync.timeline
+        lib_frame = timeline.GetFrame(frame_0 + 1)
+        if (width and height) and (lib_frame.GetWidth() != int(width) or lib_frame.GetHeight() != int(height)):
+            lib_frame = lib_frame.Thumbnail(str(target), int(width), int(height), "", "", "#000", False, "png", 100, 0.0)
+            return {"path": str(target), "frame": frame_0,
+                    "width": int(width), "height": int(height),
+                    "bytes": target.stat().st_size if target.exists() else 0}
+        lib_frame.Save(str(target), 1.0)
+        return {"path": str(target), "frame": frame_0,
+                "width": lib_frame.GetWidth(), "height": lib_frame.GetHeight(),
+                "bytes": target.stat().st_size if target.exists() else 0}
 
     def set_playhead(self, frame: int) -> Dict[str, Any]:
+        # SeekSignal expects a 1-based frame number (SeekSignal.emit(1) = start).
+        frame_0 = max(0, int(frame))
         try:
-            _window().SeekSignal.emit(int(frame))
+            _window().SeekSignal.emit(frame_0 + 1)
         except Exception:
             pass
-        return {"frame": int(frame), "gui_connected": True}
+        return {"frame": frame_0, "gui_connected": True}
 
     def play(self) -> Dict[str, Any]:
         try:
@@ -440,11 +512,12 @@ class LiveAdapter:
         return {"stopped": True, "gui_connected": True}
 
     def seek(self, frame: int) -> Dict[str, Any]:
+        frame_0 = max(0, int(frame))
         try:
-            _window().SeekSignal.emit(int(frame))
+            _window().SeekSignal.emit(frame_0 + 1)
         except Exception:
             pass
-        return {"frame": int(frame), "gui_connected": True}
+        return {"frame": frame_0, "gui_connected": True}
 
     def set_speed(self, speed: float) -> Dict[str, Any]:
         try:
@@ -793,9 +866,31 @@ def _clip_summary(clip: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-def _err(message: str) -> Dict[str, Any]:
+def _err(message: str, **extra: Any) -> Dict[str, Any]:
     """Same error shape the headless adapter returns."""
-    return {"error": message}
+    out = {"success": False, "result": None, "error": message}
+    out.update(extra)
+    return out
+
+
+def _content_duration_frames(doc: Dict[str, Any]) -> int:
+    fps = doc.get("fps") or {"num": 30, "den": 1}
+    fps_value = float(fps.get("num") or 30) / float(fps.get("den") or 1)
+    longest = 0.0
+    for item in list(doc.get("clips") or []) + list(doc.get("effects") or []):
+        length = max(0.0, float(item.get("end", 0.0) or 0.0) - float(item.get("start", 0.0) or 0.0))
+        longest = max(longest, float(item.get("position", 0.0) or 0.0) + length)
+    return int(round(longest * fps_value))
+
+
+def _doc_op_ensure_layer(adapter, layer: int) -> None:
+    layers = _project()._data.get("layers") or []
+    if any(int(l.get("number", 0)) == int(layer) for l in layers):
+        return
+    order = max(0, int(layer // LAYER_STEP) - 1)
+    _updates().insert(["layers"], {
+        "id": f"L{order + 1}", "label": "", "number": int(layer), "y": 0, "lock": False,
+    })
 
 
 def install_bridge(app, port: int):

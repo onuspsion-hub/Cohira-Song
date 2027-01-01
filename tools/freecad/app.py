@@ -68,17 +68,42 @@ def find_freecad():
 
 
 def _build_startup_script(addon_dir, port):
-    """Build the Python script FreeCAD runs on startup to start the bridge."""
+    """Build the Python script FreeCAD runs on startup to start the bridge.
+
+    FreeCAD executes positional startup scripts before `MainWindow.delayedStartup`
+    finishes (and on a non-main thread in some builds), so creating QTimers
+    directly here causes cross-thread QTimer crashes. We defer bridge startup
+    onto the Qt main thread via a singleShot timer posted to the main thread's
+    event loop once `delayedStartup` runs.
+    """
     return f'''# -*- coding: utf-8 -*-
 import sys
 sys.path.insert(0, r"{addon_dir}")
 
-from freecad_methods import get_public_methods
+from freecad_http_server import import_qt_core, import_qt_widgets
+from freecad_methods import get_public_methods, start_job_timer
 from freecad_http_server import start_in_freecad
 
-methods = get_public_methods()
-server = start_in_freecad(methods, port={port})
-print(f"[SONG Bridge] JSON-RPC server started on http://127.0.0.1:{port}")
+_server = None
+
+def _start_bridge():
+    global _server
+    if _server is not None and _server.is_running():
+        return
+    methods = get_public_methods()
+    _server = start_in_freecad(methods, port={port})
+    start_job_timer()
+    print(f"[SONG Bridge] JSON-RPC server started on http://127.0.0.1:{port}", flush=True)
+
+QtCore = import_qt_core()
+QtWidgets = import_qt_widgets()
+qapp = QtWidgets.QApplication.instance() if QtWidgets is not None else None
+if qapp is not None and QtCore is not None:
+    # QTimer.singleShot with a Python callable on the QApplication instance
+    # runs on the QApplication's thread (FreeCAD's main thread).
+    QtCore.QTimer.singleShot(1500, _start_bridge)
+else:
+    _start_bridge()
 '''
 
 

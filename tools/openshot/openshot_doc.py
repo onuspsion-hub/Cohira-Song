@@ -52,7 +52,8 @@ def _scan_profiles():
     if _profile_cache is not None:
         return _profile_cache
 
-    import openshot  # type: ignore
+    from openshot_env import ensure_openshot
+    openshot = ensure_openshot()
     from openshot_env import profiles_dir
 
     found = []
@@ -98,7 +99,8 @@ def list_titles() -> List[Dict[str, Any]]:
 
 def find_profile(name: str = DEFAULT_PROFILE) -> Optional[Dict[str, Any]]:
     """Resolve a profile by description, file stem, or path."""
-    import openshot  # type: ignore
+    from openshot_env import ensure_openshot
+    openshot = ensure_openshot()
 
     target = (name or DEFAULT_PROFILE).strip()
     if not target:
@@ -146,7 +148,8 @@ def find_profile(name: str = DEFAULT_PROFILE) -> Optional[Dict[str, Any]]:
 def _with_ratios(row: Dict[str, Any]) -> Dict[str, Any]:
     """Add display_ratio/pixel_ratio by loading the profile file."""
     try:
-        import openshot  # type: ignore
+        from openshot_env import ensure_openshot
+        openshot = ensure_openshot()
         profile = openshot.Profile(row["file"])
         row = dict(row)
         row["display_ratio"] = {
@@ -184,6 +187,132 @@ def _layer_order(layer_number: int) -> int:
         return max(0, int(layer_number // LAYER_STEP) - 1)
     except Exception:
         return 0
+
+
+def _fps_float(fps: Any) -> float:
+    if isinstance(fps, dict):
+        return float(fps.get("num") or 30) / float(fps.get("den") or 1)
+    return float(fps or 30)
+
+
+def _clip_length(clip: Dict[str, Any]) -> float:
+    """Clip length on the timeline in seconds (`end - start`)."""
+    start = float(clip.get("start", 0.0) or 0.0)
+    end = float(clip.get("end", start) or start)
+    return max(0.0, end - start)
+
+
+def _clip_right_edge(clip: Dict[str, Any]) -> float:
+    return float(clip.get("position", 0.0) or 0.0) + _clip_length(clip)
+
+
+def _timeline_to_keyframe_x(clip: Dict[str, Any], frame: float, fps_value: float) -> float:
+    """Convert a 0-based timeline frame to libopenshot's keyframe X coordinate.
+
+    libopenshot's `Timeline::GetFrame` computes
+        clip_frame_number = requested_frame - (round(position*fps)+1) + (start*fps+1)
+    and passes that number to clip keyframes (`alpha`, `scale_x`, ...) and to
+    `effect->GetFrame(frame, frame->number)` for nested clip effects. So X is
+    in source-clip frame coordinates (1-based at `start*fps + 1`), NOT timeline
+    frames. Verified against libopenshot 0.3.2 source and pixel renders.
+    """
+    position = float(clip.get("position", 0.0) or 0.0)
+    start = float(clip.get("start", 0.0) or 0.0)
+    return float(frame) - round(position * fps_value) + start * fps_value + 1.0
+
+
+def _title_work_dir() -> Path:
+    """Directory for generated title SVGs (OpenShot's working title dir).
+
+    Files placed in OpenShot's `info.TITLE_PATH` (`~/.openshot_qt/title/`) are
+    automatically copied into `<project>_assets/title/` by OpenShot's native
+    `save()` and rewritten to `@assets/title/...` paths — the exact flow
+    OpenShot's Title Editor uses.
+    """
+    try:
+        import sys
+        from openshot_env import openshot_qt_path
+        qt_path = openshot_qt_path()
+        if qt_path and qt_path not in sys.path:
+            sys.path.insert(0, qt_path)
+        from classes import info  # type: ignore
+        root = Path(info.TITLE_PATH)
+    except Exception:
+        root = Path.home() / ".openshot_qt" / "title"
+    root.mkdir(parents=True, exist_ok=True)
+    return root
+
+
+def _style_dict(style: str) -> Dict[str, str]:
+    out: Dict[str, str] = {}
+    for part in (style or "").split(";"):
+        if ":" in part:
+            key, value = part.split(":", 1)
+            out[key.strip()] = value.strip()
+    return out
+
+
+def _style_string(mapping: Dict[str, str]) -> str:
+    return ";".join(f"{k}:{v}" for k, v in mapping.items()) + ";"
+
+
+def _build_text_svg(text: str, width: int, height: int,
+                    font_size: float = 72.0, font_family: str = "DejaVu Sans",
+                    text_color: str = "#ffffff") -> str:
+    from xml.sax.saxutils import escape
+
+    lines = str(text or "Title").split("\n")
+    line_height = font_size * 1.25
+    total_h = line_height * len(lines)
+    start_y = (height - total_h) / 2.0 + font_size * 0.85
+    family = escape(str(font_family or "DejaVu Sans"), {'"': "&quot;"})
+    color = escape(str(text_color or "#ffffff"), {'"': "&quot;"})
+    spans = []
+    for index, line in enumerate(lines):
+        y = start_y + index * line_height
+        spans.append(
+            f'<text x="{width / 2:.1f}" y="{y:.1f}" text-anchor="middle" '
+            f'font-family="{family}" font-size="{font_size}" font-weight="bold" '
+            f'fill="{color}">{escape(line)}</text>'
+        )
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
+        f'viewBox="0 0 {width} {height}">\n' + "\n".join(spans) + "\n</svg>\n"
+    )
+
+
+def _edit_template_svg(template_path: Path, text: Optional[str],
+                       text_color: Optional[str] = None,
+                       font_size: Optional[float] = None,
+                       font_family: Optional[str] = None) -> bytes:
+    """Fill text/style into an SVG title template, preserving shadow layers."""
+    from xml.dom import minidom
+
+    xmldoc = minidom.parse(str(template_path))
+    tspans = xmldoc.getElementsByTagName("tspan")
+    if text is not None:
+        lines = str(text).split("\n")
+        for index, node in enumerate(tspans):
+            value = lines[index] if index < len(lines) else lines[-1]
+            while node.firstChild:
+                node.removeChild(node.firstChild)
+            node.appendChild(xmldoc.createTextNode(value))
+
+    if text_color or font_size or font_family:
+        nodes = list(xmldoc.getElementsByTagName("text")) + list(tspans)
+        for node in nodes:
+            style = _style_dict(node.getAttribute("style"))
+            if text_color:
+                style["fill"] = str(text_color)
+                style.pop("fill-opacity", None)
+            if font_size:
+                style["font-size"] = f"{float(font_size)}px"
+            if font_family:
+                style["font-family"] = f"'{font_family}'"
+            node.setAttribute("style", _style_string(style))
+
+    return xmldoc.toxml(encoding="UTF-8")
 
 
 class ProjectDoc:
@@ -324,9 +453,13 @@ class ProjectDoc:
                  start: float = 0.0, end: Optional[float] = None,
                  **props: Any) -> Dict[str, Any]:
         """Add a media clip. `end` defaults to the reader's duration."""
-        import openshot  # type: ignore
+        from openshot_env import ensure_openshot
+        openshot = ensure_openshot()
 
-        clip = openshot.Clip(path)
+        resolved = str(Path(path).expanduser().resolve())
+        if not Path(resolved).is_file():
+            raise FileNotFoundError(f"Media file not found: {path}")
+        clip = openshot.Clip(resolved)
         clip_json = json.loads(clip.Json())
         clip_json["id"] = _new_id("C")
         clip_json["layer"] = int(layer)
@@ -334,71 +467,119 @@ class ProjectDoc:
         clip_json["start"] = float(start)
         reader_duration = float((clip_json.get("duration") or 0.0))
         if end is None:
-            end = reader_duration if reader_duration > 0 else 300.0
+            end = reader_duration if reader_duration > 0 else float(start) + 5.0
+        if float(end) <= float(start):
+            raise ValueError(f"Clip end ({end}) must be greater than start ({start}).")
         clip_json["end"] = float(end)
-        if end is not None and reader_duration > 0:
-            clip_json["duration"] = max(1.0, float(end) - float(start))
+        clip_json["duration"] = float(end) - float(start)
         for key, value in props.items():
             if value is not None:
                 clip_json[key] = value
 
         self._ensure_layer(int(layer))
         self.data["clips"].append(clip_json)
-        self._bump_duration(clip_json)
-        self._register_file(clip_json, path)
+        self._register_file(clip_json, resolved)
+        self._bump_duration()
         return self._clip_summary(clip_json)
 
-    def add_title(self, template: str, layer: int = LAYER_STEP, position: float = 0.0,
-                  duration: float = 150.0, text: Optional[str] = None,
+    def add_title(self, template: Optional[str] = None, layer: int = LAYER_STEP,
+                  position: float = 0.0, duration: float = 5.0,
+                  text: Optional[str] = None, text_color: Optional[str] = None,
+                  font_size: Optional[float] = None,
+                  font_family: Optional[str] = None,
                   **props: Any) -> Dict[str, Any]:
-        """Add a title clip: an SVG template or generated text."""
-        import openshot  # type: ignore
+        """Add a title clip as an SVG file rendered by `QtImageReader`.
+
+        Why SVG files instead of `QtTextReader`: libopenshot 0.3.2's
+        `Clip::SetJsonValue` cannot reconstruct a `QtTextReader` from JSON (it
+        only handles FFmpegReader / QtImageReader / ChunkReader / DummyReader /
+        Timeline), so QtTextReader clips vanish on `Timeline.SetJson` and on
+        `.osp` save/load. OpenShot's own Title Editor writes an SVG and uses
+        `QtImageReader` — we do the same.
+
+        - `text` alone (or `template` in text/plain/title): clean transparent
+          SVG with centered text (supports `\\n` line breaks, `font_size`,
+          `font_family`, `text_color`).
+        - `text` + a template name: fills that template's `<tspan>` lines.
+        - `template` only: uses the bundled SVG template directly.
+        """
+        from openshot_env import ensure_openshot
+        openshot = ensure_openshot()
         from openshot_env import titles_dir
 
-        template = str(template or "Bar_1")
-        if text is not None or template.lower() in ("text", "plain", "title"):
-            reader = openshot.QtTextReader(
-                self.data["width"], self.data["height"], 0, 0,
-                openshot.GRAVITY_CENTER, text or "Title",
-                openshot.QFont("sans", 48), "#ffffff", "#000000",
+        duration = float(duration)
+        if duration <= 0:
+            raise ValueError(f"Title duration must be > 0 seconds (got {duration}).")
+
+        plain_keywords = ("text", "plain", "title")
+        template_name = str(template).strip() if template is not None else ""
+        use_plain = text is not None and (
+            not template_name or template_name.lower() in plain_keywords
+        )
+
+        svg_path: Path
+        if use_plain:
+            svg_text = _build_text_svg(
+                text or "Title",
+                int(self.data.get("width") or DEFAULT_WIDTH),
+                int(self.data.get("height") or DEFAULT_HEIGHT),
+                font_size=float(font_size or 72.0),
+                font_family=str(font_family or "DejaVu Sans"),
+                text_color=str(text_color or "#ffffff"),
             )
+            svg_path = _title_work_dir() / f"song_title_{uuid.uuid4().hex[:12]}.svg"
+            svg_path.write_text(svg_text, encoding="utf-8")
         else:
             titles = titles_dir()
-            if not titles:
-                raise RuntimeError("Could not locate OpenShot's titles directory.")
-            candidates = [
-                Path(template),
-                Path(titles) / template,
-                Path(titles) / f"{template}.svg",
-            ]
-            chosen = next((p for p in candidates if p.exists()), None)
+            chosen: Optional[Path] = None
+            if template_name:
+                candidates = [Path(template_name)]
+                if titles:
+                    candidates.extend([
+                        Path(titles) / template_name,
+                        Path(titles) / f"{template_name}.svg",
+                    ])
+                chosen = next((p for p in candidates if p.is_file()), None)
+            else:
+                default_tpl = Path(titles) / "Bar_1.svg" if titles else None
+                if default_tpl and default_tpl.is_file():
+                    chosen = default_tpl
             if chosen is None:
-                available = sorted(p.stem for p in Path(titles).glob("*.svg"))
+                available = sorted(p.stem for p in Path(titles).glob("*.svg")) if titles else []
                 raise ValueError(
-                    f"Unknown title template {template!r}. "
-                    f"Call list_titles for valid names (e.g. {available[:5]})."
+                    f"Unknown title template {template_name!r}. "
+                    f"Call list_titles for valid names (e.g. {available[:5]}), "
+                    f"or pass text=... for a plain text title."
                 )
-            reader = openshot.QtImageReader(str(chosen))
+            if text is not None or text_color or font_size or font_family:
+                svg_path = _title_work_dir() / f"song_title_{uuid.uuid4().hex[:12]}.svg"
+                svg_path.write_bytes(_edit_template_svg(
+                    chosen, text, text_color=text_color,
+                    font_size=font_size, font_family=font_family,
+                ))
+            else:
+                svg_path = chosen.resolve()
 
-        clip = openshot.Clip(reader)
+        clip = openshot.Clip(str(svg_path))
         clip_json = json.loads(clip.Json())
         clip_json["id"] = _new_id("T")
         clip_json["layer"] = int(layer)
         clip_json["position"] = float(position)
         clip_json["start"] = 0.0
-        clip_json["end"] = float(duration)
-        clip_json["duration"] = float(duration)
+        clip_json["end"] = duration
+        clip_json["duration"] = duration
         for key, value in props.items():
             if value is not None:
                 clip_json[key] = value
 
         self._ensure_layer(int(layer))
         self.data["clips"].append(clip_json)
-        self._bump_duration(clip_json)
+        self._register_file(clip_json, str(svg_path))
+        self._bump_duration()
         return self._clip_summary(clip_json)
 
     def add_color_clip(self, color: str = "#000000", layer: int = LAYER_STEP,
-                       position: float = 0.0, duration: float = 150.0,
+                       position: float = 0.0, duration: float = 5.0,
                        **props: Any) -> Dict[str, Any]:
         """Add a solid-colour clip (generated PPM image)."""
         import tempfile
@@ -441,13 +622,22 @@ class ProjectDoc:
         existing = next((f for f in files if f.get("path") == resolved), None)
         if existing is None:
             reader = copy.deepcopy(clip_json.get("reader") or {})
+            if not reader:
+                try:
+                    from openshot_env import ensure_openshot
+                    openshot = ensure_openshot()
+                    reader = json.loads(openshot.Clip(resolved).Json()).get("reader") or {}
+                except Exception:
+                    reader = {}
             reader["path"] = resolved
             reader["id"] = _new_id("F")
-            reader["media_type"] = self._media_type(clip_json)
+            reader["media_type"] = self._media_type({"reader": reader})
             files.append(reader)
             existing = reader
 
-        clip_json["file_id"] = existing.get("id")
+        if clip_json:
+            clip_json["file_id"] = existing.get("id")
+        return existing
 
     _IMAGE_EXTENSIONS = (
         ".bmp", ".dpx", ".exr", ".gif", ".jpg", ".jpeg", ".pam", ".pbm", ".pcx",
@@ -469,10 +659,18 @@ class ProjectDoc:
             return "audio"
         return "video"
 
-    def _bump_duration(self, clip_json: Dict[str, Any]) -> None:
-        end = float(clip_json.get("position", 0.0)) + float(clip_json.get("end", 0.0))
-        if end > float(self.data.get("duration", 0.0)):
-            self.data["duration"] = max(300, int(end) + 50)
+    def _bump_duration(self, clip_json: Optional[Dict[str, Any]] = None) -> None:
+        """Resize the timeline length (seconds) using OpenShot's own rule.
+
+        Matches `controllers.js` `resizeTimeline`: right edge is
+        `position + (end - start)` in seconds; timeline length is
+        `max(300, furthest_right_edge + 10)`. Recomputes from all clips and
+        transitions so removing/trimming clips also shrinks the timeline.
+        """
+        right_edge = 0.0
+        for item in list(self.data.get("clips") or []) + list(self.data.get("effects") or []):
+            right_edge = max(right_edge, _clip_right_edge(item))
+        self.data["duration"] = max(300.0, right_edge + 10.0)
 
     def _clip_summary(self, clip_json: Dict[str, Any]) -> Dict[str, Any]:
         reader = clip_json.get("reader") or {}
@@ -500,6 +698,7 @@ class ProjectDoc:
     def remove_clip(self, clip_id: str) -> bool:
         clip = self._require_clip(clip_id)
         self.data["clips"].remove(clip)
+        self._bump_duration()
         return True
 
     def update_clip(self, clip_id: str, **props: Any) -> Dict[str, Any]:
@@ -507,6 +706,7 @@ class ProjectDoc:
         for key, value in props.items():
             if value is not None:
                 clip[key] = value
+        self._bump_duration()
         return self._clip_summary(clip)
 
     def move_clip(self, clip_id: str, layer: Optional[int] = None,
@@ -517,41 +717,55 @@ class ProjectDoc:
             self._ensure_layer(int(layer))
         if position is not None:
             clip["position"] = float(position)
-        self._bump_duration(clip)
+        self._bump_duration()
         return self._clip_summary(clip)
 
     def trim_clip(self, clip_id: str, start: Optional[float] = None,
                   end: Optional[float] = None) -> Dict[str, Any]:
         clip = self._require_clip(clip_id)
-        if start is not None:
-            clip["start"] = float(start)
-        if end is not None:
-            clip["end"] = float(end)
-        clip["duration"] = max(1.0, float(clip.get("end", 1.0)) - float(clip.get("start", 0.0)))
-        self._bump_duration(clip)
+        new_start = float(clip.get("start", 0.0)) if start is None else float(start)
+        new_end = float(clip.get("end", 1.0)) if end is None else float(end)
+        if new_end <= new_start:
+            raise ValueError(f"trim_clip end ({new_end}) must be greater than start ({new_start}).")
+        clip["start"] = new_start
+        clip["end"] = new_end
+        clip["duration"] = new_end - new_start
+        self._bump_duration()
         return self._clip_summary(clip)
 
     def split_clip(self, clip_id: str, frame: float) -> Dict[str, Any]:
-        """Split a clip at a timeline frame (same layer). Returns both halves."""
+        """Split a clip at a 0-based timeline frame (same layer).
+
+        `frame` is a timeline frame (`seconds * fps`), NOT a clip-relative
+        frame: a clip at `position=10` split at timeline frame 330 (11s at
+        30fps) splits 1s into the clip.
+        """
         clip = self._require_clip(clip_id)
-        fps = self.data["fps"]
-        fps_value = float(fps["num"]) / float(fps["den"] or 1)
+        fps_value = _fps_float(self.data.get("fps"))
         at_seconds = float(frame) / fps_value if fps_value else float(frame)
         position = float(clip.get("position", 0.0))
-        duration = float(clip.get("duration", 0.0))
-        if not (0 < at_seconds < duration):
-            raise ValueError(f"Split point {frame} is outside the clip "
-                             f"(0..{int(duration * fps_value)} frames).")
+        start = float(clip.get("start", 0.0))
+        end = float(clip.get("end", start))
+        offset = at_seconds - position
+        duration = end - start
+        if not (0 < offset < duration):
+            first_frame = round(position * fps_value)
+            last_frame = round((position + duration) * fps_value)
+            raise ValueError(
+                f"Split frame {frame} is outside the clip on the timeline "
+                f"(frames {first_frame}..{last_frame}, position={position}s, "
+                f"length={duration:.3f}s)."
+            )
         right = copy.deepcopy(clip)
         right["id"] = _new_id("C")
-        right["start"] = float(clip.get("start", 0.0)) + at_seconds
-        right["end"] = float(clip.get("end", duration))
-        right["position"] = position + at_seconds
-        right["duration"] = float(right["end"]) - float(right["start"])
-        clip["end"] = float(clip.get("start", 0.0)) + at_seconds
-        clip["duration"] = at_seconds
+        right["start"] = start + offset
+        right["end"] = end
+        right["position"] = position + offset
+        right["duration"] = end - right["start"]
+        clip["end"] = start + offset
+        clip["duration"] = offset
         self.data["clips"].append(right)
-        self._bump_duration(right)
+        self._bump_duration()
         return {"left": self._clip_summary(clip), "right": self._clip_summary(right)}
 
     def set_clip_property(self, clip_id: str, prop: str, value: Any) -> Dict[str, Any]:
@@ -575,7 +789,8 @@ class ProjectDoc:
 
     def add_effect(self, clip_id: str, class_name: str, **properties: Any) -> Dict[str, Any]:
         """Attach a libopenshot effect (Brightness, Blur, Crop, …) to a clip."""
-        import openshot  # type: ignore
+        from openshot_env import ensure_openshot
+        openshot = ensure_openshot()
 
         clip = self._require_clip(clip_id)
         effect_cls = getattr(openshot, class_name, None)
@@ -584,13 +799,18 @@ class ProjectDoc:
         effect = effect_cls()
         effect_json = json.loads(effect.Json())
         effect_json["id"] = _new_id("E")
-        effect_json["layer"] = int(clip.get("layer", 0))
-        effect_json["start"] = float(clip.get("start", 0.0))
-        effect_json["end"] = float(clip.get("end", 0.0))
-        effect_json["duration"] = float(clip.get("duration", 0.0))
+        # Keep native defaults for layer/start/end/duration/position (0), just
+        # like OpenShot's own `addEffect` in webview.py — nested effects are
+        # evaluated in their parent clip's frame coordinate space.
+        fps_value = _fps_float(self.data.get("fps"))
+        first_x = _timeline_to_keyframe_x(clip, round(float(clip.get("position", 0.0)) * fps_value), fps_value)
         for key, value in properties.items():
             if value is not None and key in effect_json:
                 self._apply_value(effect_json, key, value)
+                cur = effect_json.get(key)
+                if isinstance(cur, dict) and cur.get("Points"):
+                    for pt in cur["Points"]:
+                        pt["co"]["X"] = float(pt["co"]["X"]) - 1.0 + first_x
         clip.setdefault("effects", []).append(effect_json)
         return {
             "id": effect_json["id"],
@@ -615,21 +835,22 @@ class ProjectDoc:
     def _apply_value(target: Dict[str, Any], prop: str, value: Any) -> Any:
         """Set a property on a clip/effect JSON, preserving keyframed shape.
 
-        Most numeric properties are libopenshot `Keyframe` objects serialised as
-        `{"Points": [...]}`. Assigning a bare number over one destroys the
-        structure, so a later `add_keyframe` fails with "not keyframed". Update
-        the first point's value instead, like OpenShot's own UI does.
+        Keyframed properties are `{"Points": [...]}`. Setting a constant value
+        updates every point's Y so later keyframes don't immediately override
+        the value (previously only `points[0]` changed, which made
+        `set_effect_property` appear to do nothing on multi-point curves).
         """
         current = target.get(prop)
         if isinstance(current, dict) and "Points" in current:
             points = current["Points"]
             if points:
-                points[0]["co"]["Y"] = value
+                for point in points:
+                    point["co"]["Y"] = float(value)
             else:
                 current["Points"] = [{
-                    "co": {"X": 1.0, "Y": value},
-                    "handle_left": {"X": 0.5, "Y": value},
-                    "handle_right": {"X": 0.5, "Y": value},
+                    "co": {"X": 1.0, "Y": float(value)},
+                    "handle_left": {"X": 0.5, "Y": float(value)},
+                    "handle_right": {"X": 0.5, "Y": float(value)},
                     "handle_type": 0, "interpolation": 0,
                 }]
             return current
@@ -645,13 +866,21 @@ class ProjectDoc:
 
     def add_keyframe(self, clip_id: str, prop: str, frame: int, value: Any,
                      interpolation: str = "BEZIER", effect_id: Optional[str] = None) -> Dict[str, Any]:
-        """Insert a keyframe (X=frame number, Y=value) for a keyframed property."""
-        import openshot  # type: ignore
+        """Insert a keyframe at a 0-based timeline frame on a clip or effect.
 
+        `frame` is a timeline frame (`seconds * fps`, 0 = start of timeline).
+        Internally converted to libopenshot's source-clip X coordinate
+        (`start*fps + 1` at the clip's first timeline frame) so fades and
+        animations land where expected regardless of `position` or `start`.
+        """
+        from openshot_env import ensure_openshot
+        openshot = ensure_openshot()
+
+        clip = self._require_clip(clip_id)
         if effect_id is not None:
             _, target = self._require_effect(clip_id, effect_id)
         else:
-            target = self._require_clip(clip_id)
+            target = clip
         if prop not in target:
             raise KeyError(f"Unknown keyframable property {prop!r}")
         current = target[prop]
@@ -661,32 +890,66 @@ class ProjectDoc:
         interp_map = {"BEZIER": openshot.BEZIER, "LINEAR": openshot.LINEAR,
                       "CONSTANT": openshot.CONSTANT}
         interp = interp_map.get(str(interpolation).upper(), openshot.BEZIER)
-        frame_x = float(frame)
+        fps_value = _fps_float(self.data.get("fps"))
+        frame_x = _timeline_to_keyframe_x(clip, frame, fps_value)
+        y_value = float(value)
+        # Drop an UNTOUCHED default point at X=1.0 when placing a keyframe
+        # elsewhere (prevents a flash before a fade-in). Only drop it if its Y
+        # still matches the property's factory default — a user keyframe that
+        # happens to sit at X=1.0 (e.g. first keyframe of a fade) must be kept.
+        if len(points) == 1 and float((points[0].get("co") or {}).get("X", 0)) == 1.0 and frame_x != 1.0:
+            default_y = self._default_point_y(target, prop)
+            cur_y = float((points[0].get("co") or {}).get("Y", 0))
+            if default_y is None or abs(cur_y - default_y) < 1e-6:
+                points[:] = []
         # Replace an existing point at the same X, else append and sort.
         points[:] = [p for p in points if float((p.get("co") or {}).get("X", 0)) != frame_x]
         points.append({
-            "co": {"X": frame_x, "Y": float(value)},
-            "handle_left": {"X": frame_x - 0.25, "Y": float(value)},
-            "handle_right": {"X": frame_x + 0.25, "Y": float(value)},
+            "co": {"X": frame_x, "Y": y_value},
+            "handle_left": {"X": frame_x - 0.25, "Y": y_value},
+            "handle_right": {"X": frame_x + 0.25, "Y": y_value},
             "handle_type": 0,
             "interpolation": int(interp),
         })
         points.sort(key=lambda item: float((item.get("co") or {}).get("X", 0)))
         return {"clip_id": clip_id, "effect_id": effect_id, "property": prop,
-                "frame": frame, "value": value, "interpolation": str(interpolation).upper(),
-                "point_count": len(points)}
+                "frame": int(frame), "value": value, "interpolation": str(interpolation).upper(),
+                "keyframe_x": frame_x, "point_count": len(points)}
+
+    @staticmethod
+    def _default_point_y(target: Dict[str, Any], prop: str) -> Optional[float]:
+        """Factory-default Y of a keyframed property (to distinguish default points)."""
+        try:
+            from openshot_env import ensure_openshot
+            openshot = ensure_openshot()
+            cls_name = target.get("class_name")
+            if cls_name and hasattr(openshot, cls_name):
+                import json as _json
+                fresh = _json.loads(getattr(openshot, cls_name)().Json())
+                pts = (fresh.get(prop) or {}).get("Points") or []
+                if pts:
+                    return float(pts[0]["co"]["Y"])
+            # Clip properties: alpha/scale default 1.0, location/rotation default 0.0
+            clip_defaults = {"alpha": 1.0, "scale_x": 1.0, "scale_y": 1.0, "volume": 1.0,
+                             "location_x": 0.0, "location_y": 0.0, "rotation": 0.0}
+            return clip_defaults.get(prop)
+        except Exception:
+            return None
 
     def remove_keyframe(self, clip_id: str, prop: str, frame: int,
                         effect_id: Optional[str] = None) -> Dict[str, Any]:
+        clip = self._require_clip(clip_id)
         if effect_id is not None:
             _, target = self._require_effect(clip_id, effect_id)
         else:
-            target = self._require_clip(clip_id)
+            target = clip
         if prop not in target or not isinstance(target[prop], dict):
             raise KeyError(f"Unknown keyframed property {prop!r}")
+        fps_value = _fps_float(self.data.get("fps"))
+        frame_x = _timeline_to_keyframe_x(clip, frame, fps_value)
         points = target[prop].get("Points") or []
         before = len(points)
-        target[prop]["Points"] = [p for p in points if float((p.get("co") or {}).get("X", 0)) != float(frame)]
+        target[prop]["Points"] = [p for p in points if float((p.get("co") or {}).get("X", 0)) != frame_x]
         return {"clip_id": clip_id, "property": prop, "frame": frame,
                 "removed": before - len(target[prop]["Points"])}
 
@@ -710,7 +973,8 @@ class ProjectDoc:
     def add_transition(self, from_clip_id: str, to_clip_id: str,
                        kind: str = "fade", duration: Optional[float] = None) -> Dict[str, Any]:
         """Insert a fade `Mask` transition between two overlapping clips."""
-        import openshot  # type: ignore
+        from openshot_env import ensure_openshot
+        openshot = ensure_openshot()
         from openshot_env import transitions_dir
 
         left = self._require_clip(from_clip_id)
@@ -764,7 +1028,7 @@ class ProjectDoc:
         # Transitions live in the timeline's top-level `effects` list (the .osp
         # schema OpenShot's UI writes); `clips` is for media only.
         self.data.setdefault("effects", []).append(item)
-        self._bump_duration(item)
+        self._bump_duration()
         return {"id": item["id"], "type": "Transition", "layer": item["layer"],
                 "position": item["position"], "duration": duration, "template": transition_svg.stem}
 
@@ -778,14 +1042,30 @@ class ProjectDoc:
 
     # ── markers ─────────────────────────────────────────────────────────
 
-    def add_marker(self, position: int, label: str = "") -> Dict[str, Any]:
+    def add_marker(self, position: Optional[float] = None, label: str = "",
+                   frame: Optional[int] = None) -> Dict[str, Any]:
+        """Add a timeline marker.
+
+        OpenShot stores marker `position` in SECONDS (the timeline UI computes
+        `marker.position * pixelsPerSecond`). Pass `position` in seconds or
+        `frame` (0-based timeline frame) — `frame` wins if both are given.
+        """
+        fps_value = _fps_float(self.data.get("fps"))
+        if frame is not None:
+            seconds = float(frame) / fps_value
+        elif position is not None:
+            seconds = float(position)
+        else:
+            seconds = float(self.data.get("playhead_position", 0.0) or 0.0)
         # The timeline UI renders markers from `vector`/`icon` (see
         # timeline/js/controllers.js `markerPath`); without them the marker is
         # in the project data but draws nothing.
-        marker = {"id": _new_id("M"), "position": int(position), "label": label or "",
+        marker = {"id": _new_id("M"), "position": seconds, "label": label or "",
                   "icon": "blue.png", "vector": "blue"}
         self.data.setdefault("markers", []).append(marker)
-        return marker
+        out = dict(marker)
+        out["frame"] = int(round(seconds * fps_value))
+        return out
 
     def list_markers(self) -> List[Dict[str, Any]]:
         return list(self.data.get("markers", []))
@@ -800,20 +1080,23 @@ class ProjectDoc:
 
     # ── playhead / duration ─────────────────────────────────────────────
 
-    def get_playhead(self, frame: bool = False) -> int:
-        return int(self.data.get("playhead_position", 0))
+    def get_playhead(self) -> int:
+        """Playhead position as a 0-based timeline frame (stored in seconds)."""
+        fps_value = _fps_float(self.data.get("fps"))
+        return int(round(float(self.data.get("playhead_position", 0.0) or 0.0) * fps_value))
 
     def set_playhead(self, frame: int) -> int:
-        self.data["playhead_position"] = max(0, int(frame))
-        return self.data["playhead_position"]
+        fps_value = _fps_float(self.data.get("fps"))
+        frame = max(0, int(frame))
+        self.data["playhead_position"] = frame / fps_value if fps_value else 0.0
+        return frame
 
     def duration_frames(self) -> int:
-        fps = self.data["fps"]
-        fps_value = float(fps["num"]) / float(fps["den"] or 1)
+        """Content duration in frames (last clip/transition right edge)."""
+        fps_value = _fps_float(self.data.get("fps"))
         longest = 0.0
-        for clip in self.data.get("clips", []):
-            end = float(clip.get("position", 0.0)) + float(clip.get("end", 0.0))
-            longest = max(longest, end)
+        for item in list(self.data.get("clips") or []) + list(self.data.get("effects") or []):
+            longest = max(longest, _clip_right_edge(item))
         return int(round(longest * fps_value))
 
     # ── summary / validation ────────────────────────────────────────────
@@ -880,19 +1163,47 @@ class ProjectDoc:
         return json.dumps(doc)
 
     def save(self, path: str) -> str:
-        # Match the GUI's relative-path handling for project files.
-        target = Path(path).expanduser()
+        target = Path(path).expanduser().resolve()
         target.parent.mkdir(parents=True, exist_ok=True)
         payload = copy.deepcopy(self.data)
-        payload["version"]["openshot-qt"] = payload.get("version", {}).get("openshot-qt", "3.1.1")
+        payload.setdefault("version", {})["openshot-qt"] = payload.get("version", {}).get("openshot-qt", "3.1.1")
+
+        # Copy generated/working title SVGs into <project>_assets/title/ so
+        # they survive OpenShot clearing its temp title dir on next open.
+        import shutil
+        work_title_dir = _title_work_dir()
+        asset_title_dir = target.parent / f"{target.stem[:248]}_assets" / "title"
+        moved_paths: Dict[str, str] = {}
+        for f in payload.get("files") or []:
+            fpath = f.get("path") or ""
+            try:
+                p = Path(fpath)
+                if p.suffix.lower() == ".svg" and p.parent == work_title_dir and p.is_file():
+                    asset_title_dir.mkdir(parents=True, exist_ok=True)
+                    dest = asset_title_dir / p.name
+                    if p.resolve() != dest.resolve():
+                        shutil.copy2(str(p), str(dest))
+                    moved_paths[fpath] = str(dest)
+                    f["path"] = str(dest)
+            except Exception:
+                pass
+        for clip in payload.get("clips") or []:
+            reader = clip.get("reader") or {}
+            rpath = reader.get("path") or ""
+            if rpath in moved_paths:
+                reader["path"] = moved_paths[rpath]
+                clip["reader"] = reader
+
         with open(target, "w", encoding="utf-8") as handle:
             json.dump(payload, handle, ensure_ascii=False, indent=1)
         self.path = str(target)
+        # Keep in-memory paths pointing at the copied asset files too.
+        self.data = payload
         return self.path
 
     @classmethod
     def load(cls, path: str, profile_name: Optional[str] = None) -> "ProjectDoc":
-        target = Path(path).expanduser()
+        target = Path(path).expanduser().resolve()
         if not target.is_file():
             raise FileNotFoundError(f"Project file not found: {path}")
         with open(target, "r", encoding="utf-8") as handle:
@@ -903,8 +1214,8 @@ class ProjectDoc:
         return doc
 
 
-def project_from_json(data: Dict[str, Any]) -> ProjectDoc:
+def project_from_json(data: Dict[str, Any], path: Optional[str] = None) -> ProjectDoc:
     doc = ProjectDoc.__new__(ProjectDoc)
     doc.data = copy.deepcopy(data)
-    doc.path = None
+    doc.path = path or data.get("path")
     return doc

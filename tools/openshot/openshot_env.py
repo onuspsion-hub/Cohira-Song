@@ -146,6 +146,63 @@ def gui_executable() -> Optional[str]:
     return None
 
 
+# ── Qt application (needed for SVG text / font rendering in headless mode) ──
+
+_qt_app_instance = None
+
+
+def ensure_qt_app():
+    """Ensure a QGuiApplication exists before Qt renders SVG text or fonts.
+
+    Without a QGuiApplication, `QtImageReader` loading an SVG containing
+    `<text>` segfaults inside `QFontDatabase::findFont` (and QtTextReader /
+    QFont calls fail or crash). In live GUI mode OpenShot's QApplication is
+    already running and this is a no-op. In headless mode we create an
+    offscreen QApplication on the calling thread and keep a strong reference
+    so it is never garbage-collected.
+    """
+    global _qt_app_instance
+    try:
+        from PyQt5.QtCore import QCoreApplication
+        existing = QCoreApplication.instance()
+        if existing is not None:
+            return existing
+    except Exception:
+        return None
+
+    # Offscreen platform avoids needing an X server in headless workers.
+    if not os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY"):
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+    try:
+        from PyQt5.QtWidgets import QApplication
+        _qt_app_instance = QApplication.instance() or QApplication(["openshot-bridge"])
+        _register_qt_atexit(_qt_app_instance)
+        return _qt_app_instance
+    except Exception:
+        try:
+            from PyQt5.QtGui import QGuiApplication
+            _qt_app_instance = QGuiApplication.instance() or QGuiApplication(["openshot-bridge"])
+            _register_qt_atexit(_qt_app_instance)
+            return _qt_app_instance
+        except Exception:
+            return None
+
+
+def _register_qt_atexit(app_obj) -> None:
+    """Close our headless QApplication cleanly before Python finalizes."""
+    import atexit
+
+    def _cleanup():
+        try:
+            app_obj.closeAllWindows()
+            app_obj.quit()
+        except Exception:
+            pass
+
+    atexit.register(_cleanup)
+
+
 # ── libopenshot bindings loader ────────────────────────────────────────────
 
 _openshot_module = None
@@ -158,7 +215,10 @@ def ensure_openshot():
     """
     global _openshot_module
     if _openshot_module is not None:
+        ensure_qt_app()
         return _openshot_module
+
+    ensure_qt_app()
 
     try:
         import openshot as module  # type: ignore

@@ -72,33 +72,59 @@ def _should_use_gui(argv) -> bool:
 
 def _run_job(argv) -> int:
     """Render a single project snapshot in a short-lived headless worker."""
+    cleanup_path = None
     try:
-        index = argv.index("--job")
-        payload = json.loads(argv[index + 1])
+        if "--job-file" in argv:
+            index = argv.index("--job-file")
+            job_file = Path(argv[index + 1])
+            payload = json.loads(job_file.read_text(encoding="utf-8"))
+            cleanup_path = job_file
+        else:
+            index = argv.index("--job")
+            payload = json.loads(argv[index + 1])
     except Exception as exc:
         print(f"[OpenShot Bridge] Invalid --job payload: {exc}", file=sys.stderr)
         return 2
+    finally:
+        if cleanup_path is not None:
+            try:
+                cleanup_path.unlink(missing_ok=True)
+            except Exception:
+                pass
+    from openshot_env import ensure_qt_app
+    ensure_qt_app()
+
     import openshot_engine
+
+    def _progress(stage, current, total):
+        print(json.dumps({"progress": {"stage": stage, "current": current, "total": total}}),
+              flush=True)
+
     try:
         result = openshot_engine.render_video(
             payload.get("project") or {}, payload["path"],
-            codec=payload.get("codec") or "libx264",
+            codec=payload.get("codec") or openshot_engine._DEFAULT_VIDEO_CODEC,
             audio_codec=payload.get("audio_codec") or "aac",
             bit_rate=int(payload.get("bit_rate") or 2_000_000),
             fps=payload.get("fps"),
             width=payload.get("width"), height=payload.get("height"),
             start_frame=payload.get("start_frame"),
             end_frame=payload.get("end_frame"),
+            progress=_progress,
+            project_path=payload.get("project_path"),
         )
     except Exception as exc:
-        print(json.dumps({"ok": False, "error": str(exc)}))
+        print(json.dumps({"ok": False, "error": str(exc)}), flush=True)
         return 1
-    print(json.dumps({"ok": True, "result": result}))
+    print(json.dumps({"ok": True, "result": result}), flush=True)
     return 0
 
 
 def serve(port: int, host: str = "127.0.0.1"):
     """Start the headless HTTP JSON-RPC server and return it (used by tests)."""
+    from openshot_env import ensure_qt_app
+    ensure_qt_app()  # create QApplication on the main thread before serving
+
     import openshot_http_server
     import openshot_methods
 
@@ -207,7 +233,7 @@ def main(argv=None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     port = _parse_port(argv)
 
-    if "--job" in argv:
+    if "--job" in argv or "--job-file" in argv:
         return _run_job(argv)
 
     if "--headless" in argv or "--no-gui" in argv:

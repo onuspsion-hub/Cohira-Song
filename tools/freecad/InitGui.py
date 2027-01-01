@@ -19,7 +19,7 @@ except NameError:
 if _addon_dir not in sys.path:
     sys.path.insert(0, _addon_dir)
 
-from freecad_methods import get_public_methods, _drain_jobs
+from freecad_methods import get_public_methods, start_job_timer
 from freecad_http_server import start_in_freecad, import_qt_core
 
 # ── Globals ──
@@ -44,13 +44,7 @@ def _start_server():
     App.Console.PrintMessage(f"[SONG Bridge] JSON-RPC server started on http://127.0.0.1:{port}\n")
 
     # Start the async job drain timer (runs queued jobs on the Qt main thread).
-    if _job_timer is None:
-        QtCore = import_qt_core()
-        if QtCore is not None:
-            _job_timer = QtCore.QTimer()
-            _job_timer.setInterval(100)
-            _job_timer.timeout.connect(_drain_jobs)
-            _job_timer.start()
+    _job_timer = start_job_timer()
     return _server
 
 

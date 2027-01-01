@@ -35,34 +35,47 @@ left_id, right_id = ops["left"]["id"], ops["right"]["id"]
 
 ## 4. Title card over the video
 
+Styled SVG template with your own text:
+
 ```python
 title = openshot.execute("add_title", {
-    "template": "Bar_1",       # from list_titles(); or text="Hello" for text
+    "template": "Bar_1",       # from list_titles()
+    "text": "Prompt to 3D",    # optional: replaces the template's text
     "layer": 2000000,          # track 2 (draws on top of track 1)
     "position": 0,
-    "duration": 4,
+    "duration": 4,             # seconds
 })
 title_id = title["id"]
 ```
 
-Text title instead of an SVG template:
+Plain text title (transparent background, custom color/size):
 
 ```python
-txt = openshot.execute("add_title", {"text": "Hello Song", "layer": 2000000,
-                                     "position": 0, "duration": 4})
+txt = openshot.execute("add_title", {
+    "text": "Hello Song\nmade in Song",
+    "text_color": "#ffffff",
+    "font_size": 64,
+    "layer": 2000000,
+    "position": 0,
+    "duration": 4,
+})
 ```
 
 ## 5. Brightness fade-in with keyframes
+
+`frame` is a **0-based timeline frame** (`seconds * fps`). Brightness uses
+`-1.0` = black and `0.0` = normal. This fades in from black over 1 second
+starting at timeline second 2 (frame 60 at 30 fps):
 
 ```python
 fx = openshot.execute("add_effect", {"clip_id": clip_id, "class_name": "Brightness"})
 effect_id = fx["id"]
 openshot.execute("add_keyframe", {"clip_id": clip_id, "effect_id": effect_id,
-                                  "property": "brightness", "frame": 0,
-                                  "value": 0.0, "interpolation": "LINEAR"})
+                                  "property": "brightness", "frame": 60,
+                                  "value": -1.0, "interpolation": "LINEAR"})
 openshot.execute("add_keyframe", {"clip_id": clip_id, "effect_id": effect_id,
-                                  "property": "brightness", "frame": 30,
-                                  "value": 1.0, "interpolation": "LINEAR"})
+                                  "property": "brightness", "frame": 90,
+                                  "value": 0.0, "interpolation": "LINEAR"})
 ```
 
 ## 6. Fade transition between two overlapping clips

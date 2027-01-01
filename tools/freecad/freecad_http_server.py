@@ -192,7 +192,22 @@ class FreeCADHTTPJSONRPCServer:
         # Live WebSocket connections (server→client push).
         self._ws_connections = set()
         self._ws_lock = threading.Lock()
-        self._qt_available = import_qt_core() is not None
+        self._qt_available = self._has_qt_event_loop()
+
+    @staticmethod
+    def _has_qt_event_loop() -> bool:
+        """True only when a real Qt QApplication event loop is running (GUI mode).
+
+        In `freecadcmd` (headless CLI), QtCore is importable but there is no
+        QApplication event loop — QTimer never fires there and calls would
+        block until timeout.
+        """
+        try:
+            from freecad_http_server import import_qt_widgets
+            QtWidgets = import_qt_widgets()
+            return QtWidgets is not None and QtWidgets.QApplication.instance() is not None
+        except Exception:
+            return False
 
     def broadcast(self, message: dict):
         """Push a JSON message to every connected WebSocket client."""
@@ -207,14 +222,27 @@ class FreeCADHTTPJSONRPCServer:
                     self._ws_connections.discard(conn)
 
     def register(self, name: str, fn: Callable) -> "FreeCADHTTPJSONRPCServer":
-        """Register a method. Chainable."""
+        """Register a method (both dotted and underscored spellings). Chainable."""
         self._methods[name] = fn
+        if "." in name:
+            self._methods[name.replace(".", "_")] = fn
+        else:
+            self._methods[name.replace("_", ".", 1)] = fn
         return self
 
     def register_many(self, methods: Dict[str, Callable]) -> "FreeCADHTTPJSONRPCServer":
         """Register multiple methods at once. Chainable."""
-        self._methods.update(methods)
+        for name, fn in methods.items():
+            self.register(name, fn)
         return self
+
+    def _lookup(self, name: str):
+        fn = self._methods.get(name)
+        if fn is not None:
+            return fn
+        if "." in name:
+            return self._methods.get(name.replace(".", "_"))
+        return self._methods.get(name.replace("_", ".", 1))
 
     def _make_error_response(self, req_id: Any, code: int, message: str, data: Any = None) -> dict:
         error = {"code": code, "message": message}
@@ -226,16 +254,46 @@ class FreeCADHTTPJSONRPCServer:
         return {"jsonrpc": "2.0", "id": req_id, "result": result}
 
     def _ensure_timer(self):
-        """Register the Qt main-thread drain timer (idempotent)."""
-        if self._qt_timer is not None or not self._qt_available:
+        """Register the Qt main-thread drain mechanism (idempotent).
+
+        Uses a QObject signal with Qt.QueuedConnection connected to a slot on
+        the QApplication (which lives on FreeCAD's main thread). Unlike QTimer,
+        a signal connected with QueuedConnection works even when `_ensure_timer`
+        is first called from a non-main thread, because Qt delivers the slot
+        call to the receiver object's thread (main thread).
+        """
+        if self._qt_timer is not None or not self._has_qt_event_loop():
+            if self._qt_timer is None:
+                self._qt_available = False
             return
         QtCore = import_qt_core()
-        if QtCore is None:
+        QtWidgets = import_qt_widgets()
+        if QtCore is None or QtWidgets is None:
             return
-        self._qt_timer = QtCore.QTimer()
-        self._qt_timer.setInterval(16)
-        self._qt_timer.timeout.connect(self._drain_pending)
-        self._qt_timer.start()
+        try:
+            qapp = QtWidgets.QApplication.instance()
+            if qapp is None:
+                return
+            # Create a dispatcher QObject parented to qapp so it lives on main thread
+            dispatcher = QtCore.QObject(qapp)
+            signal_obj = self._make_dispatcher_signal(dispatcher)
+            self._qt_timer = (dispatcher, signal_obj)
+            signal_obj.connect(self._drain_pending, QtCore.Qt.QueuedConnection)
+        except Exception:
+            self._qt_timer = None
+            self._qt_available = False
+
+    @staticmethod
+    def _make_dispatcher_signal(dispatcher):
+        """Create a signal on `dispatcher` via a small QObject subclass."""
+        QtCore = import_qt_core()
+        # PySide2 / PySide6 support defining Signal on a subclass
+        class _Bridge(QtCore.QObject):
+            trigger = QtCore.Signal()
+        b = _Bridge(dispatcher)
+        # Keep reference on dispatcher so Python GC doesn't collect it
+        dispatcher._song_bridge = b
+        return b.trigger
 
     def _drain_pending(self):
         """QTimer callback — runs on FreeCAD's Qt main thread.
@@ -271,6 +329,8 @@ class FreeCADHTTPJSONRPCServer:
         done = threading.Event()
         self._pending.put((fn, args, kwargs, holder, done))
         self._ensure_timer()
+        if self._qt_timer is not None:
+            self._qt_timer[1].emit()
 
         if not done.wait(timeout=60.0):
             raise RuntimeError("Timed out waiting for FreeCAD main thread")
@@ -296,7 +356,7 @@ class FreeCADHTTPJSONRPCServer:
         req_id = request.get("id")
         is_notification = req_id is None
 
-        fn = self._methods.get(method_name)
+        fn = self._lookup(method_name)
         if fn is None:
             if is_notification:
                 return None
@@ -440,7 +500,7 @@ class FreeCADHTTPJSONRPCServer:
         self._running = False
         if self._qt_timer is not None:
             try:
-                self._qt_timer.stop()
+                self._qt_timer[1].disconnect()
             except Exception:
                 pass
             self._qt_timer = None
@@ -487,6 +547,7 @@ def _build_method_descriptions() -> list:
                 "Execute a FreeCAD operation. This is the single entry point for "
                 "controlling FreeCAD. Pass an `action` name and a `params` object. "
                 "Available action categories: document management (create_document, "
+                "open_document, save_document, close_document, list_documents, "
                 "get_document, get_objects, select_object, delete_object, "
                 "rename_object, recompute), Part primitives (add_box, add_cylinder, "
                 "add_sphere, add_cone, add_torus), boolean operations "
