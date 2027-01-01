@@ -53,3 +53,7 @@ packages/song/storage/
 
 # Tool planning docs (not committed)
 tools/openshot/openshot_plan.md
+
+# Salesforce tool (private — not for the public repo yet)
+tools/salesforce/
+tools/salesforce.songtool
